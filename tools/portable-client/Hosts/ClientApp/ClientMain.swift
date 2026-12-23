@@ -38,8 +38,8 @@ final class ClientMain {
     let pages: ClientPages
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
+    private var seek: ClientChatSearch?
     private(set) var history: ClientHistory?
-    private var tools: ClientChatTools?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
@@ -204,11 +204,11 @@ final class ClientMain {
             do {
                 header = ClientChatHeader()
                 keyboard = nil
+                seek = nil
                 app.show(["keyboard": .null])
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
                 app.place(made.screen, "history")
-                tools = try ClientChatTools(app, account: account, engine: engine, labels: labels, menus: menus, media: media, history: made)
                 chats?.select(place)
                 pages.location.set(.single(["peer": .string(String(place.peerId.toInt64())), "thread": .bool(place.threadId != nil)]))
                 showFiles()
@@ -299,7 +299,7 @@ final class ClientMain {
         let value = arguments.first?.asString ?? ""
         switch name {
         case "send": submit()
-        case "search": find(value)
+        case "found": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
@@ -315,13 +315,27 @@ final class ClientMain {
             app.show(["forwarding": ""])
         case "keyboardToggle": keyboard?.toggle()
         case "chatInfo": if let peerId { pages.profile(peerId) }
-        case "chatMenu": chatMenu()
+        case "clusterMenu": chatMenu()
+        case "search": seekMessages()
+        case "seekClosed": seek = nil
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
-        default: return tools?.handle(name, value) == true || pages.handle(name)
+        default: return pages.handle(name)
         }
         return true
+    }
+
+    func seekNext(older: Bool) -> Bool { seek?.enter(older: older) ?? false }
+
+    private func seekMessages() {
+        guard let place, let history else { return }
+        if seek != nil { return app.focus(ClientChatSearch.field) }
+        do {
+            seek = try ClientChatSearch(app, account: account, engine: engine, menus: menus, pages: pages, place: place) { [weak history] in history?.reveal($0) }
+        } catch {
+            Log.warn("\(error)")
+        }
     }
 
     private func find(_ text: String) {
@@ -511,7 +525,7 @@ extension ClientMain: ClientHistoryDelegate {
         let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
         let editable = cloud && !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
-        let pins = ClientPins.canPin(peer, inPrivate: true)
+        let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
             "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
             "canReply": .bool(cloud && !service && !header.isClosed && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
@@ -644,8 +658,8 @@ extension ClientMain {
             if let timer = chat.timer, kind == "user" || (chat.peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true || owned(chat.peer) {
                 peer["timer"] = ["selected": .int(Int(timer)), "values": .list([0, 86400, 604_800, 2_678_400].map { ["value": .int($0), "label": .string(self.labels.span(Int32($0)))] })]
             }
-            let facts: [String: Value] = ["mode": "history", "locationPeer": true, "search": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer))]
-            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["search", "notifications", "timer", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
+            let facts: [String: Value] = ["mode": "history", "locationPeer": true, "muted": own ? .null : .bool(chat.muted), "peer": .record(LoomRecord(peer))]
+            self.app.choose(self.menus.items("chat.actions.menu", facts, supported: ["notifications", "timer", "clearHistory", "leave"])) { [weak self] in self?.perform($0, peerId, chat) }
         }
     }
 
@@ -656,7 +670,6 @@ extension ClientMain {
             let _ = (engine.peers.toggleItemPinned(location: (chats?.folder?.id).map { .filter($0) } ?? .group(chat.archived ? Namespaces.PeerGroup.archive : .root), itemId: .peer(id)) |> deliverOnMainQueue).start(next: { [weak self] result in
                 if case let .limitExceeded(_, limit) = result, let self { self.app.ask(ClientDialog(text: self.labels.text("Premium.Limit.Pin.Info", String(limit), String(limit * 2)).replacingOccurrences(of: "**", with: ""), single: true)) { _ in } }
             })
-        case "search": tools?.seek()
         case "mute", "notifications": let _ = engine.peers.togglePeerMuted(peerId: id, threadId: nil).start()
         case "muteFor": let _ = engine.peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: amount).start()
         case "read", "unread": let _ = engine.messages.togglePeersUnreadMarkInteractively(peerIds: [id], setToValue: ClientMenus.name(pick) == "unread").start()
@@ -685,10 +698,10 @@ extension ClientMain {
     private func close() {
         history?.type(false)
         history = nil
-        tools = nil
+        seek = nil
         keyboard = nil
         chats?.select(nil)
         pages.location.set(.single([:]))
-        app.show(["chat": .null, "keyboard": .null, "pins": false].merging(ClientChatSearch.closed) { $1 })
+        app.show(["chat": .null, "keyboard": .null])
     }
 }

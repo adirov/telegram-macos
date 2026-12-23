@@ -20,63 +20,79 @@ final class ClientChatSearchTests: XCTestCase {
         sample.draw(2)
     }
 
-    private func status(_ sample: SampleApp) -> String { sample.texts("seek").first { $0.contains(" of ") || $0 == "No Results" } ?? "" }
+    private func status(_ sample: SampleApp) -> String {
+        let shown = sample.app.screens["seek"]?.value("seek").fields
+        guard let current = shown?["current"]?.asInt, let total = shown?["total"]?.asInt, total > 0 else { return "" }
+        return "\(current) of \(total)"
+    }
 
-    func testTheShortcutOpensTheFieldAndEscapeClosesIt() throws {
+    private func enabled(_ button: String, _ sample: SampleApp) -> Bool { sample.app.screens["seek"]?.value("seek").fields?[button]?.isTruthy == true }
+
+    func testTheShortcutOpensTheRowAndEscapeClosesIt() throws {
         let sample = try chat()
         sample.type("draft")
         try press("f", sample, 18)
-        try sample.settle("field") { sample.shows("seek") }
+        try sample.settle("row") { sample.shows("cancel") }
         sample.draw(3)
+        XCTAssertTrue(sample.shows("header"))
         sample.type("badge")
         try sample.settle("first result") { status(sample) == "1 of 25" }
         try sample.settle("jump") { sample.texts().contains { $0.contains("faq#146") } }
-        XCTAssertFalse(sample.app.window?.value("seek").fields?["newer"]?.isTruthy ?? true)
+        XCTAssertFalse(enabled("newer", sample))
         try press("enter", sample)
         XCTAssertEqual(status(sample), "2 of 25")
         try press("enter", sample)
         XCTAssertEqual(status(sample), "3 of 25")
         try press("enter", sample, 1)
         XCTAssertEqual(status(sample), "2 of 25")
-        try sample.tap("seek-older")
+        try sample.tap("prev")
         XCTAssertEqual(status(sample), "3 of 25")
-        try sample.tap("seek-newer")
+        try sample.tap("next")
         XCTAssertEqual(status(sample), "2 of 25")
         try press("escape", sample)
-        XCTAssertEqual(sample.app.window?.value("seek"), .null)
-        try sample.settle("header") { sample.shows("header") }
+        XCTAssertFalse(sample.shows("seek"))
         sample.draw(3)
         sample.type(" goes on")
         XCTAssertEqual(sample.app.window?.value("draft").asString, "draft goes on")
     }
 
-    func testTheMenuOpensTheSearchThatSaysWhenNothingIsFound() throws {
+    func testTheHeaderButtonOpensTheRowAndTheCrossClosesIt() throws {
         let sample = try chat()
-        try sample.tap("chat-menu")
-        try sample.pick("Search")
-        try sample.settle("field") { sample.shows("seek") }
+        try sample.tap("cluster|search")
+        try sample.settle("row") { sample.shows("cancel") }
         sample.draw(3)
         XCTAssertEqual(status(sample), "")
         sample.type("zebra")
+        try sample.settle("search") { sample.app.screens["seek-field"]?.value("loading").isTruthy == true }
+        try sample.settle("nothing") { sample.app.screens["seek-field"]?.value("loading").isTruthy == false }
         XCTAssertEqual(status(sample), "")
-        try sample.settle("nothing") { status(sample) == "No Results" }
-        try press("enter", sample)
-        XCTAssertEqual(status(sample), "No Results")
-        try sample.tap("seek-close")
+        XCTAssertFalse(enabled("older", sample) || enabled("newer", sample))
+        try sample.tap("cancel")
         XCTAssertFalse(sample.shows("seek"))
+    }
+
+    func testTheCalendarGoesToADay() throws {
+        let sample = try chat()
+        try sample.tap("cluster|search")
+        try sample.tap("calendar")
+        try sample.settle("calendar") { sample.shows("modal-page") }
+        _ = sample.app.screens["modal"]?.send("pickDay", [.int(Int(Date().timeIntervalSince1970) - 86400 * 40), .int(1)])
+        try sample.settle("closed calendar") { !sample.shows("modal-page") }
+        try sample.settle("older messages") { !sample.texts().contains("New layouts are out for every size") }
+        XCTAssertTrue(sample.shows("seek"))
     }
 
     func testOlderResultsLoadBeforeTheLastOneIsReached() throws {
         let sample = try chat()
         try press("f", sample, 18)
-        try sample.settle("field") { sample.shows("seek") }
+        try sample.settle("row") { sample.shows("cancel") }
         sample.draw(3)
         sample.type("note")
         try sample.settle("results") { status(sample).hasPrefix("1 of ") }
         let total = Int(status(sample).dropFirst(5)) ?? 0
         XCTAssertGreaterThan(total, 45)
         for index in 2 ... 45 {
-            try sample.settle("result \(index)") { sample.app.window?.value("seek").fields?["older"]?.isTruthy == true }
+            try sample.settle("result \(index)") { enabled("older", sample) }
             try press("enter", sample)
             XCTAssertEqual(status(sample), "\(index) of \(total)")
         }

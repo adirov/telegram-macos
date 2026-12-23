@@ -85,15 +85,14 @@ APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|Input
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("general", "search", "seek.field", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
     "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in ("header.pinned", "header.search-policy", "screen.mode-policy")},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "header.cluster header.part.layout header.search header.search-policy history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
@@ -110,6 +109,11 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
             for side in ("incoming", "outgoing")
             for name, file, shape, color in (("chosen", "PollSelected", "circle", "webPreviewActivityBubble"), ("checked", "PollSelected", "round", "webPreviewActivityBubble"), ("correct", "PollSelected", "circle", "greenBubble"), ("incorrect", "PollSelectedIncorrect", "circle", "redBubble"))},
          **{f"client.key.{name}": {"file": f"Icon_InlineBot{file}.svg"} for name, file in {"url": "Url", "share": "Share", "profile": "Profile", "webapp": "Web", "copy": "Copy"}.items()},
+         **{f"client.seek.{name}": {"file": f"Icon_{file}.svg", "tint": "palette.text"} for name, file in {"prev": "SearchArrow", "calendar": "Calendar", "cancel": "Pip_Close"}.items()},
+         **{f"cluster|{name}": {"file": f"Icon_{file}.svg", "tint": "palette.text"} for name, file in {"search": "SearchChatMessages", "menu": "ChatActions"}.items()},
+         "client.seek.prev.disabled": {"file": "Icon_SearchArrow.svg", "tint": "palette.text@0.3"},
+         "client.seek.next": {"file": "Icon_SearchArrow.svg", "flip": True, "tint": "palette.text"},
+         "client.seek.next.disabled": {"file": "Icon_SearchArrow.svg", "flip": True, "tint": "palette.text@0.3"},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
@@ -330,8 +334,8 @@ def build_app(base, cache):
     run_script(REPO / "tools/loom-bindings", "--app-data", RESOURCES / "TelegramLibraries.json", api / "AppData.swift")
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
-    copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
-    copy(HERE / "Loom/client.pins.loom", output / "fixtures/client.pins.loom")
+    for name in ("client.profile", "client.seek", "client.window"):
+        copy(HERE / f"Loom/{name}.loom", output / f"fixtures/{name}.loom")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()
     files.use_unix_newlines(output)
@@ -343,7 +347,6 @@ def build_app(base, cache):
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     for icon in ICONS.values():
         copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
-    copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons/Icon_ChatPinnedList.svg", icons / "Icon_ChatPinnedList.svg")
     write(icons / "client.poll.unchecked.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 19 19"><rect x="1" y="1" width="17" height="17" rx="4" fill="none" stroke="black"/></svg>')
     write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
     media = output / "assets/media"

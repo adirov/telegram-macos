@@ -58,17 +58,28 @@ final class ClientApp {
         }
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
-        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+        Desktop.taken = { [weak self] name, modifiers in
+            switch name {
+            case "f": self?.window?.send("find") ?? false
+            case "enter": self?.main?.seekNext(older: modifiers & 1 == 0) ?? false
+            default: self?.scroll(name) ?? false
+            }
+        }
     }
 
     private func placeFocus() {
         guard let window else { return }
-        if let wanted, window.focus(on: wanted) {
+        if let wanted, window.focus(on: wanted) || focus(nested: wanted) {
             self.wanted = nil
         } else if !isEditing {
             let chat = window.value("chat") != .null, found = window.pressedAt.x < screens["search"]?.size.width ?? 0
-            _ = window.focus(on: window.value("searching").isTruthy && (found || !chat) ? "search" : window.value("seek") != .null ? ClientChatSearch.field : "draft")
+            if window.value("searching").isTruthy && (found || !chat) { _ = window.focus(on: "search") } else if !focus(nested: ClientChatSearch.field) { _ = window.focus(on: "draft") }
         }
+    }
+
+    private func focus(nested name: String) -> Bool {
+        guard let screen = screens[name], screen.parent != nil else { return false }
+        return screen.focus(on: name)
     }
 
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
@@ -150,7 +161,7 @@ final class ClientApp {
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
                       "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
-                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": "", "pins": false].merging(ClientChatSearch.closed) { $1 })
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
     }
 
     private func apply(_ state: ClientSession.State) {

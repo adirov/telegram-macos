@@ -34,7 +34,7 @@ final class ClientSearchTests: XCTestCase {
             sample.draw(10)
             XCTAssertEqual(picking(sample), edge)
             XCTAssertEqual(sample.app.window?.editing, true)
-            sample.app.window?.emitted?("search", ["the "])
+            sample.app.window?.emitted?("found", ["the "])
             XCTAssertEqual(picking(sample), edge)
             try sample.tap("calendar-close")
             XCTAssertEqual(picking(sample), "")

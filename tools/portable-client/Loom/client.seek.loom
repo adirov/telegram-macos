@@ -1,15 +1,30 @@
-func seekStatus(seek) = seek.total > 0 ? l10n("Chat.SearchCount", seek.current, seek.total) : seek.empty ? l10n("News.SearchController.NoResults") : ""
+meta background = "card"
 
-component SeekButton(image, title, enabled = true) {
-    IconAction(image: image, size: 32, enabled: enabled).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(title, role: "button")
+import "./chat.header.part.search.loom"
+
+state width = 380
+state scale = 1
+state seek = ["current": 0, "total": 0, "older": false, "newer": false, "calendar": false]
+state counter = nil
+
+func seekButton(id, size, enabled) = ["id": id, "icon": "client.seek." + id + (enabled ? "" : ".disabled"), "w": size, "h": size, "enabled": enabled]
+
+func seekButtons(seek) = [seekButton("next", 30, seek.newer)] + (seek.calendar ? [seekButton("calendar", 24, true)] : []) + [seekButton("cancel", 24, true)]
+
+func seekPlan(seek, counter, width) = searchRowPlan([
+    "previous": counter, "animated": true, "refresh": false, "width": width, "current": seek.current, "total": seek.total,
+    "buttons": [30] + map(seekButtons(seek), button => button.w)
+])
+
+on found(next) {
+    counter = seekPlan(seek, counter, width).state
+    seek = next
 }
 
-component SeekBar(seek, text, covered) {
-    HStack(spacing: 4, alignment: .center) {
-        SearchInput(text: text, loading: seek.loading).fillWidth().disabled(covered).id("chat-search").onChange { emit("seek", text) }
-        Label(text: seekStatus(seek), role: "caption", tone: "secondary").lineLimit(1).monospaced().padding(h: 6).id("seek-count")
-        SeekButton(image: "icon.chatSearchDown", title: l10n("VoiceOver.Common.Previous"), enabled: seek.older).id("seek-older").onTap { if seek.older { emit("seekOlder") } }
-        SeekButton(image: "icon.chatSearchUp", title: l10n("VoiceOver.Common.Next"), enabled: seek.newer).id("seek-newer").onTap { if seek.newer { emit("seekNewer") } }
-        SeekButton(image: "theme:Icon_ChatSearchCancel:accent", title: l10n("VoiceOver.Common.Close")).id("seek-close").onTap { emit("seekClosed") }
-    }.padding(h: 12).frame(height: 50).fillWidth()
-}
+ZStack(alignment: .topLeading) {
+    let plan = seekPlan(seek, counter, width)
+    HeaderSearchRow(p: [
+        "searchWidth": plan.field, "scale": scale, "count": plan.counter, "tokens": [],
+        "leading": [seekButton("prev", 30, seek.older)], "trailing": seekButtons(seek)
+    ], width: width, ns: "")
+}.frame(width: width, height: 40)
