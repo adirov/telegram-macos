@@ -14,8 +14,8 @@ struct ClientChatHeader {
     var attachable = false
     var photosBanned = false
     var filesBanned = false
-    var stickersNote = ""
-    var gifsNote = ""
+    var stickersBan: ClientStickerSources.Ban?
+    var gifsBan: ClientStickerSources.Ban?
     var isSlow = false
     var slowUntil: Int32 = 0
     var muted = false
@@ -157,8 +157,8 @@ final class ClientHistory {
             self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat
             self?.header.photosBanned = Self.isBanned(peerViewMainPeer(view), .banSendPhotos)
             self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
-            self?.header.stickersNote = labels.restriction(peerViewMainPeer(view), .banSendStickers, "SendStickers")
-            self?.header.gifsNote = labels.restriction(peerViewMainPeer(view), .banSendGifs, "SendGifs")
+            self?.header.stickersBan = ClientStickerSources.Ban(peerViewMainPeer(view), .banSendStickers)
+            self?.header.gifsBan = ClientStickerSources.Ban(peerViewMainPeer(view), .banSendGifs)
             self?.header.slowUntil = (view.cachedData as? CachedChannelData)?.slowModeValidUntilTimestamp ?? 0
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false

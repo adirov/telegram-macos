@@ -4,6 +4,7 @@ meta background = "card"
 import text
 import ui
 import "./client.seek.loom"
+import "./chat.input.fieldbuttons.view.loom"
 
 state stage = "loading"
 state chat = nil
@@ -56,6 +57,12 @@ func submit() {
 }
 
 func panelTop() = composer.rootY ?? viewport.height - 52
+func panelHeight() = min(fieldButtonPopoverHeight(["windowHeight": viewport.height], [:]), max(200, panelTop() - 8))
+func fieldButtons() {
+    let ids = (keyboard != nil && keyboard.toggle ? ["keyboard"] : []) + ["entertainments"]
+    let facts = ["emoji": true, "keyboardClosed": keyboard?.shown != true, "hasClosedKeyboard": keyboard?.shown != true, "selectEntertainment": picker]
+    return ["w": count(ids) * 40, "h": 28, "anim": false, "move": ["duration": 0], "buttons": map(ids, (id, index) => fieldButtonData(id, [index * 40, 0, 40, 28], true, facts))]
+}
 func panelShown() = picker && chat != nil && chat.writable != false && page == nil
 
 func leaveSearch() {
@@ -333,20 +340,12 @@ ZStack(alignment: .topLeading) {
                             IconAction(image: "icon.chatInputAttach", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.AttachMedia"), role: "button").id("attach")
                                 .onTap { emit("attach") }
                         }
-                        VStack(spacing: 0) {
+                        HStack(spacing: 0, alignment: .bottom) {
                             PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage"), fill: "clear").lineLimit(8).fillWidth().disabled(covered())
                                 .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
                                 .onChange { emit("typing", draft) }.onTap { submit() }
-                        }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
-                        if keyboard != nil && keyboard.toggle {
-                            IconAction(image: "theme:Icon_ReplyMarkupButton:" + (keyboard.shown ? "accent" : "grayIcon"), size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.BotKeyboard"), role: "button").id("keyboard-toggle")
-                                .onTap { emit("keyboardToggle") }
-                        }
-                        IconAction(image: "icon.chatEntertainment", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").takesFocus(false).accessibility(l10n("VoiceOver.Entertainment.Tabs"), role: "button").id("picker-open")
-                            .onTap {
-                                picker = !picker
-                                if picker { emit("pickerOpened") }
-                            }
+                            ChatInputFieldButtonsPart(key: "composer", st: ["s": fieldButtons()]).takesFocus(false)
+                        }.padding(leading: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
                         IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Modal.Send"), role: "button").id("send")
                             .onTap { submit() }
                     }.padding(h: 14, v: 10).fillWidth().geometry($composer).id("composer")
@@ -381,8 +380,8 @@ ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             Rect().fill(.clear).fillWidth().frame(height: panelTop()).takesFocus(false).id("picker-outside").onTap { picker = false }
             Rect().fill(.clear).frame(width: 300, height: max(0, viewport.height - panelTop())).margin(top: panelTop()).takesFocus(false).id("picker-aside").onTap { picker = false }
-            Media("screen:picker").frame(width: 356, height: min(420, panelTop() - 8)).background(.elevatedBackground).cornerRadius(18, curve: "continuous").clip().border(.separator, 1)
-                .margin(leading: max(8, viewport.width - 370), top: max(4, panelTop() - 424)).takesFocus(false).id("picker")
+            Media("screen:picker").frame(width: 350, height: panelHeight())
+                .margin(leading: max(8, viewport.width - 364), top: max(4, panelTop() - panelHeight() - 4)).takesFocus(false).id("picker")
         }.fillWidth().fillHeight()
     }
     if modal != nil {

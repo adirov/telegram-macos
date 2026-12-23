@@ -304,7 +304,6 @@ final class ClientMain {
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
-        case "pickerOpened": openStickers()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
         case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
         case "typing":
@@ -316,7 +315,15 @@ final class ClientMain {
             forwarding = []
             sharing = nil
             app.show(["forwarding": ""])
-        case "keyboardToggle": keyboard?.toggle()
+        case "partFieldButton":
+            switch arguments.last?.fields?["operation"]?.asString {
+            case "setKeyboardClosed": keyboard?.toggle()
+            case "openEntertainment":
+                let opens = app.window?.value("picker").isTruthy != true
+                app.show(["picker": .bool(opens)])
+                if opens { openStickers() }
+            default: return false
+            }
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }

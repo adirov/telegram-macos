@@ -82,7 +82,13 @@ final class SampleApp {
             guard let area = Self.find(place, app.window), let found = Self.find(name, app.screens[part]) else { continue }
             return (found.element, CGPoint(x: area.center.x - area.element.frame.width / 2 + found.center.x, y: area.center.y - area.element.frame.height / 2 + found.center.y))
         }
-        return Self.find(name, app.window)
+        return panelled(name) ?? Self.find(name, app.window)
+    }
+
+    private func panelled(_ name: String) -> (element: Element, center: CGPoint)? {
+        guard let panel = app.main?.stickers, let area = Self.find("picker", app.window), let slot = Self.find("page." + panel.tab, panel.screen), let found = Self.find(name, panel.pages[panel.tab]) else { return nil }
+        let corner = CGPoint(x: area.center.x - area.element.frame.width / 2 + slot.center.x - slot.element.frame.width / 2, y: area.center.y - area.element.frame.height / 2 + slot.center.y - slot.element.frame.height / 2)
+        return (found.element, CGPoint(x: corner.x + found.center.x, y: corner.y + found.center.y))
     }
 
     func shows(_ name: String) -> Bool { find(name) != nil }

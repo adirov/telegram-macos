@@ -21,39 +21,26 @@ final class ClientStickersTests: XCTestCase {
                         profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
 
-    func testBannedRightsExplainThemselves() {
-        let everyone = labels.text("Channel.Persmission.Denied.SendStickers.DefaultRestrictedText")
-        XCTAssertEqual(labels.restriction(group(), .banSendStickers, "SendStickers"), "")
-        XCTAssertEqual(labels.restriction(group(.banSendStickers), .banSendStickers, "SendStickers"), everyone)
-        XCTAssertEqual(labels.restriction(group(.banSendStickers), .banSendGifs, "SendGifs"), "")
-        let forever = group(personal: TelegramChatBannedRights(flags: .banSendGifs, untilDate: Int32.max))
-        XCTAssertEqual(labels.restriction(forever, .banSendGifs, "SendGifs"), labels.text("Channel.Persmission.Denied.SendGifs.Forever"))
-        let timed = labels.restriction(group(personal: TelegramChatBannedRights(flags: .banSendGifs, untilDate: 1_900_000_000)), .banSendGifs, "SendGifs")
-        XCTAssertTrue(timed.contains("2030"), timed)
+    func testBannedRights() {
+        typealias Ban = ClientStickerSources.Ban
+        XCTAssertNil(Ban(group(), .banSendStickers))
+        XCTAssertEqual(Ban(group(.banSendStickers), .banSendStickers)?.isPersonal, false)
+        XCTAssertNil(Ban(group(.banSendStickers), .banSendGifs))
+        XCTAssertEqual(Ban(group(personal: TelegramChatBannedRights(flags: .banSendGifs, untilDate: 1_900_000_000)), .banSendGifs), Ban(until: 1_900_000_000, isPersonal: true))
     }
 
     func testObstaclesForStickersAndEmoji() {
-        let plain = ClientStickerFile(source: ClientSampleStickers.shapes.items[0].file, origin: .recent), locked = ClientStickerFile(source: ClientSampleStickers.shapes.items[2].file, origin: .recent)
-        let crown = ClientStickerFile(source: ClientSampleStickers.crowns.items[0].file, origin: .emoji)
+        let plain = ClientStickerFile(ClientSampleStickers.shapes.items[0].file, .recent), crown = ClientStickerFile(ClientSampleStickers.crowns.items[0].file, .emoji)
         var header = ClientChatHeader()
-        func obstacle(_ pick: ClientStickerPanel.Pick, editing: Bool = false, premium: Bool = false, own: Bool = false) -> String? {
-            labels.obstacle(pick, header, isEditing: editing, isPremium: premium, isOwnChat: own, now: 100)
-        }
-        XCTAssertNil(obstacle(.sticker(plain)))
-        XCTAssertEqual(obstacle(.sticker(plain), editing: true), labels.text("Chat.Edit.Attach.Error"))
-        XCTAssertEqual(obstacle(.sticker(locked)), labels.text("Stickers.Preview.Premium"))
-        XCTAssertNil(obstacle(.sticker(locked), premium: true))
-        XCTAssertEqual(obstacle(.emoji(crown))?.contains("]"), false)
-        XCTAssertNil(obstacle(.emoji(crown), premium: true))
-        XCTAssertNil(obstacle(.emoji(crown), own: true))
+        func obstacle(_ pick: ClientStickerPanel.Pick, editing: Bool = false) -> String? { labels.obstacle(pick, header, isEditing: editing, now: 100) }
+        XCTAssertNil(obstacle(.sticker(plain, silent: false)))
+        XCTAssertEqual(obstacle(.sticker(plain, silent: false), editing: true), labels.text("Chat.Edit.Attach.Error"))
+        XCTAssertNil(obstacle(.emoji(crown), editing: true))
         (header.isSlow, header.slowUntil) = (true, 165)
-        XCTAssertEqual(obstacle(.gif(plain)), labels.text("Channel.SlowMode.ToolTip", "1", "05"))
-        XCTAssertNil(obstacle(.emoji(crown), premium: true))
+        XCTAssertEqual(obstacle(.gif(plain, silent: false)), labels.text("Channel.SlowMode.ToolTip", "1", "05"))
+        XCTAssertNil(obstacle(.emoji(crown)))
         header.slowUntil = 100
-        XCTAssertNil(obstacle(.gif(plain)))
-        header.gifsNote = "No GIFs"
-        XCTAssertEqual(obstacle(.gif(plain)), "No GIFs")
-        XCTAssertNil(obstacle(.sticker(plain)))
+        XCTAssertNil(obstacle(.gif(plain, silent: false)))
     }
 
     func testCustomEmojiGoInAtTheCursorAndMoveWithTheText() {
@@ -72,17 +59,19 @@ final class ClientStickersTests: XCTestCase {
     }
 
     func testStandardEmojiHaveEveryCategory() {
-        XCTAssertEqual(ClientStickerFeed.standard.map(\.kind), ["smiles", "animals", "food", "activity", "travel", "objects", "symbols", "flags"])
-        for section in ClientStickerFeed.standard {
-            XCTAssertGreaterThan(section.items.count, 50, section.kind)
-            XCTAssertEqual(Set(section.items.map(\.id)).count, section.items.count, section.kind)
+        let segments = ClientStickerFeed.segments.asList ?? []
+        XCTAssertEqual(segments.compactMap { $0.fields?["id"]?.asInt }, Array(1 ... 8))
+        for segment in segments {
+            let glyphs = (segment.fields?["glyphs"]?.asList ?? []).compactMap(\.asString)
+            XCTAssertGreaterThan(glyphs.count, 50)
+            XCTAssertEqual(Set(glyphs).count, glyphs.count)
         }
     }
 
     func testPickingFromThePanel() throws {
         let sample = try SampleApp(self, opensSettings: false), window = try XCTUnwrap(sample.app.window), peer = ClientSampleChannels.club.id
         try sample.tap("Kite Club")
-        try sample.settle("composer") { sample.shows("picker-open") }
+        try sample.settle("composer") { sample.shows("composer.tap.entertainments") }
         func last(_ done: @escaping (Message) -> Bool) -> Message? {
             first(sample.account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peer, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: 5, fixedCombinedReadStates: nil,
                                                                             topTaggedMessageIdNamespaces: Set(), tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .all, orderStatistics: []) |> map { $0.0.entries.last?.message }) { $0.map(done) == true }.flatMap { $0 }
@@ -90,52 +79,53 @@ final class ClientStickersTests: XCTestCase {
         func field() -> String { window.value("draft").asString ?? "" }
 
         window.type("Hi ")
-        try sample.tap("picker-open")
-        try sample.settle("emoji") { sample.shows("emoji.recent.👋") }
-        XCTAssertFalse(sample.shows("emoji.flags.🇳🇴"))
-        try sample.tap("emoji.recent.👋")
+        try sample.tap("composer.tap.entertainments")
+        try sample.settle("emoji") { sample.shows("u.s0_0_👋") }
+        let panel = try XCTUnwrap(sample.app.main?.stickers), page = try XCTUnwrap(panel.pages["emoji"])
+        try sample.tap("u.s0_0_👋")
         XCTAssertEqual(field(), "Hi 👋")
         window.type("!")
         XCTAssertEqual(field(), "Hi 👋!", "The field lost the focus")
 
-        let grid = try XCTUnwrap(sample.app.screens["picker"])
-        grid.root.forEachDescendant { if $0.style.id == "strip" { $0.scrollOffset.x = 120 } }
-        sample.draw(2)
-        try sample.tap("tab.pack\(ClientSampleStickers.gems.id.namespace).23")
-        let gem = "a.pack\(ClientSampleStickers.gems.id.namespace).23.\(ClientSampleStickers.gems.items[0].file.fileId.id)"
+        let file = ClientSampleStickers.gems.items[0].file.fileId, gem = "a.set_\(ClientSampleStickers.gems.id.id).\(file.namespace)_\(file.id)"
+        page.send("selectPackTab", [.string(String(ClientSampleStickers.gems.id.id))])
         try sample.settle("custom emoji") { sample.shows(gem) }
-        XCTAssertGreaterThan(grid.scroller?.scrollOffset.y ?? 0, 1000)
+        sample.draw(4)
+        XCTAssertGreaterThan(page.scroller?.scrollOffset.y ?? 0, 1000)
         try sample.tap(gem)
         XCTAssertEqual(field(), "Hi 👋!💎")
         sample.press("enter")
         let written = last { $0.text == "Hi 👋!💎" }
         let marks = written?.attributes.compactMap { ($0 as? TextEntitiesMessageAttribute)?.entities }.first
-        XCTAssertEqual(marks, [MessageTextEntity(range: 6 ..< 8, type: self.gem(ClientSampleStickers.gems.items[0].file.fileId.id))])
+        XCTAssertEqual(marks, [MessageTextEntity(range: 6 ..< 8, type: self.gem(file.id))])
 
-        try sample.tap("panel.stickers")
-        let recent = ClientSampleStickers.ducks.items[1].file.fileId
-        try sample.settle("stickers") { sample.shows("sticker.recent.\(recent.id)") }
-        XCTAssertFalse(sample.shows("sticker.pack\(ClientSampleStickers.shapes.id.namespace).22.\(ClientSampleStickers.shapes.items[11].file.fileId.id)"))
-        try sample.tap("sticker.recent.\(recent.id)")
+        func open(_ tab: String) throws {
+            panel.screen.send("pick", [.int(try XCTUnwrap(ClientStickerPanel.tabs.firstIndex(of: tab)))])
+            try sample.settle(tab) { panel.tab == tab }
+        }
+        try open("stickers")
+        let recent = ClientSampleStickers.ducks.items[4].file.fileId
+        try sample.tap("cell.recent.\(recent.id)")
         XCTAssertNotNil(last { ($0.media.first as? TelegramMediaFile)?.fileId == recent })
         XCTAssertFalse(window.value("picker").isTruthy)
 
-        try sample.tap("picker-open")
-        try sample.tap("panel.gifs")
+        try sample.tap("composer.tap.entertainments")
+        try open("gifs")
         let gif = ClientSampleStickers.gifs[0].fileId
-        try sample.tap("gif.\(gif.id)")
+        try sample.tap("\(gif.namespace)_\(gif.id)")
         XCTAssertNotNil(last { ($0.media.first as? TelegramMediaFile)?.fileId == gif })
+        XCTAssertFalse(window.value("picker").isTruthy)
 
         window.type("kept")
-        try sample.tap("picker-open")
-        try sample.settle("panel") { sample.shows("panel-tabs") }
+        try sample.tap("composer.tap.entertainments")
+        try sample.settle("panel") { window.value("picker").isTruthy }
         Desktop.screen = window
         defer { Desktop.screen = nil }
         key(0, UInt32(try XCTUnwrap(Screen.keys.firstIndex(of: "escape"))), 0)
         try sample.settle("closed panel") { !window.value("picker").isTruthy }
         XCTAssertEqual(field(), "kept")
-        try sample.tap("picker-open")
-        try sample.settle("panel") { sample.shows("panel-tabs") }
+        try sample.tap("composer.tap.entertainments")
+        try sample.settle("panel") { window.value("picker").isTruthy }
         try sample.tap("picker-outside")
         try sample.settle("closed panel") { !window.value("picker").isTruthy }
         window.type("!")
