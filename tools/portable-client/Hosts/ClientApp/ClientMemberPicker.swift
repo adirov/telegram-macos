@@ -11,7 +11,9 @@ final class ClientMemberPicker {
         let isEnabled: Bool
     }
 
-    static let state: [String: Value] = ["initData": ["ready": true, "selected": [], "limit": 1, "okTitle": "", "preventsConcurrent": true, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]]
+    static func state(limit: Int = 1) -> [String: Value] {
+        ["initData": ["ready": true, "selected": [], "limit": .int(limit), "okTitle": "", "preventsConcurrent": .bool(limit == 1), "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]]
+    }
 
     private let engine: TelegramEngine
     private let account: PeerId
@@ -29,7 +31,9 @@ final class ClientMemberPicker {
 
     deinit { finding.dispose() }
 
-    func person(_ picked: Value) -> Peer? { picked.asList?.first?.asString.flatMap { seen[$0] } }
+    var limitReached: () -> Void = {}
+
+    func people(_ picked: Value) -> [Peer] { picked.asList?.compactMap { $0.asString.flatMap { seen[$0] } } ?? [] }
 
     func install(_ libraries: LoomLibraries) {
         libraries.implementAsync("peers.cache") { _, call in call.reply() }
@@ -38,6 +42,7 @@ final class ClientMemberPicker {
             switch command.first?.asString {
             case "search": query.set((command.last?.asString ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
             case "confirm" where command.count == 3: call.send(command[1].asString ?? "", [true, command[2]])
+            case "limitReached": limitReached()
             default: break
             }
             call.reply()
@@ -84,10 +89,13 @@ final class ClientMemberPicker {
 }
 
 extension ClientPages {
-    func pickMember(_ title: String, excluding: Set<PeerId>, _ done: @escaping (Peer) -> Void) {
+    func pickMember(_ title: String, excluding: Set<PeerId>, _ done: @escaping (Peer) -> Void) { pickMembers(title, excluding: excluding) { if let person = $0.first { done(person) } } }
+
+    func pickMembers(_ title: String, button: String? = nil, limit: Int = 1, excluding: Set<PeerId>, _ done: @escaping ([Peer]) -> Void) {
         let picker = ClientMemberPicker(account.engine, account: account.account.peerId, peers: account.peers, labels: labels, avatars: avatars, excluding: excluding)
-        guard let screen = make("app.peer_picker", ClientMemberPicker.state, extend: { picker.install($0) }) else { return }
+        picker.limitReached = { [weak self] in if let self { self.ask(ClientDialog(text: self.labels.text("Compose.CreateGroup.LimitError"), single: true)) } }
+        guard let screen = make("app.peer_picker", ClientMemberPicker.state(limit: limit), extend: { picker.install($0) }) else { return }
         picker.start(screen)
-        show(screen, title: title, focus: ["search"]) { if let person = picker.person($0) { done(person) } }
+        show(screen, title: title, button: button, focus: ["search"]) { done(picker.people($0)) }
     }
 }

@@ -185,6 +185,7 @@ enum ClientSample {
             keep(stored, in: peer, last: id, unread: talk.unread, transaction)
         }
         ClientSampleChannels.fill(transaction, now: now)
+        ClientSampleCreation.fill(transaction, now: now)
     }
 
     static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {

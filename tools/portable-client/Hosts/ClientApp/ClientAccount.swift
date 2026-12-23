@@ -30,6 +30,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
+    lazy var creating = ClientCreating(account, labels: labels, creation: sample ? ClientSampleCreation(account.postbox, own: account.peerId) : ClientEngineCreation(engine), timer: privacy.get() |> map { $0?.messageAutoremoveTimeout })
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
     init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
@@ -73,6 +74,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .settingsSidebar: return sidebar()
         case let .peer(id): return Int64(id).map { people([PeerId($0)]) |> map { $0.asList?.first ?? .null } }
         case .me, .profile, .chat, .usernames, .checkUsername, .checkPublicName, .visibility: return editing.read(fields)
+        case .publicChannels, .privacyTimer, .names: return creating.read(fields)
         case .settingsDestination: return pages?.destination.get()
         case .privacyState: return privacyState()
         case .privacyRule: return rules.value
@@ -228,6 +230,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (signal |> deliverOnMainQueue).start(error: { call.fail(.string(code($0))) }, completed: { call.reply(.null) })
         }
         func session(_ error: TerminateSessionError) -> String { error == .freshReset ? "freshReset" : "error" }
+        if creating.write(request.fields, call) { return }
         if let answer = editing.write(request.fields) {
             var result = Value.null
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })

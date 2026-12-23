@@ -1,0 +1,46 @@
+title "ChatMonoforum.NewChat"
+meta background = "listBackground"
+
+import contacts
+
+state query = ""
+state directory = nil from contacts.directory(true)
+
+func total() = directory == nil ? nil : count(directory.items)
+func searching() = trim(query) != ""
+
+on open(id) { emit("chosen", id) }
+
+component ChoiceRow(id, icon, title) {
+    Row(id: id) {
+        Icon(name: icon).frame(width: 24, height: 24)
+        RowTitle(text: title, color: "accent").padding(leading: 10)
+        Spacer()
+    }
+}
+
+VStack(spacing: 0) {
+    SearchInput(text: $query).fillWidth().margin(leading: pageInset, trailing: pageInset, top: 14).id("search")
+        .onChange { emit("search", query) }
+    if !searching() {
+        VStack(spacing: 0) {
+            Card {
+                ChoiceRow(id: "new-group", icon: "theme:Icon_CreateGroup:accent", title: l10n("Compose.Popover.NewGroup"))
+                RowSeparator(inset: 34)
+                ChoiceRow(id: "new-channel", icon: "theme:Icon_CreateChannel:accent", title: l10n("Compose.Popover.NewChannel"))
+                RowSeparator(inset: 34)
+                ChoiceRow(id: "new-contact", icon: "theme:Icon_NewContact:accent", title: l10n("Contacts.AddContact"))
+            }
+        }.padding(top: 14).fillWidth()
+    }
+    if total() != 0 || searching() { Header(text: l10n("Contacts.ContacsSeparator")).padding(top: 14).fillWidth() }
+    if total() == nil {
+        EmptyState(loading: true)
+    } else if total() > 0 {
+        Media("screen:contacts").fillWidth().grow().background("card").cornerRadius(cardCornerRadius).clip().margin(leading: pageInset, trailing: pageInset, bottom: pageInset).id("contacts")
+    } else if searching() {
+        EmptyState(text: l10n("News.SearchController.NoResultsDescription", trim(query)), header: l10n("News.SearchController.NoResults"))
+    } else {
+        EmptyState()
+    }
+}.fillWidth().fillHeight()

@@ -154,6 +154,10 @@ ZStack(alignment: .topLeading) {
                         .onChange { emit("search", search) }
                     if !searching {
                         ZStack {
+                            Icon(name: "theme:Icon_NewMessage:grayIcon").frame(width: 32, height: 32)
+                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").tooltip(l10n("ChatMonoforum.NewChat")).accessibility(l10n("ChatMonoforum.NewChat"), role: "button").id("new-chat")
+                            .onTap { emit("newChat") }
+                        ZStack {
                             Icon(name: "theme:Icon_TabSettings:grayIcon").frame(width: 32, height: 32)
                         }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
                             .onTap { emit("settings") }

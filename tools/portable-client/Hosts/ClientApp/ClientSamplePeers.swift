@@ -25,7 +25,7 @@ final class ClientSamplePeers: ClientPeers {
     func search(_ text: String) -> Signal<[Peer], NoError> { .single(ClientSampleChannels.flyers.filter { labels.person($0).lowercased().hasPrefix(text) }) }
 
     func members(_ id: PeerId, after offset: Int) -> Signal<[ClientMember]?, NoError> {
-        answer { [self] in .single((rosters[id] ?? []).dropFirst(offset).prefix(ClientMemberList.page).map { ClientMember($0) }) }
+        answer { [self] in .single(roster(id).dropFirst(offset).prefix(ClientMemberList.page).map { ClientMember($0) }) }
     }
 
     func add(_ person: PeerId, to peer: Peer) -> Signal<ClientMember?, ClientFailure> {
@@ -57,8 +57,10 @@ final class ClientSamplePeers: ClientPeers {
         }
     }
 
+    private func roster(_ id: PeerId) -> [ChannelParticipant] { rosters[id] ?? [.creator(id: own, adminInfo: nil, rank: nil)] }
+
     private func roster(_ id: PeerId, _ change: ([ChannelParticipant]) -> [ChannelParticipant]) -> Signal<Void, NoError> {
-        let members = change(rosters[id] ?? [])
+        let members = change(roster(id))
         rosters[id] = members
         return postbox.transaction { transaction in
             transaction.updatePeerCachedData(peerIds: [id]) { _, data in

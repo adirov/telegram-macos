@@ -29,6 +29,7 @@ final class ClientPages {
         var peer: PeerId?
         var facts: ClientProfile?
         var title = ""
+        var button: String?
         var focus: [String] = []
     }
 
@@ -131,9 +132,9 @@ final class ClientPages {
         while !stack.isEmpty { back() }
     }
 
-    func push(_ id: String, _ screen: Screen) {
+    func push(_ id: String, _ screen: Screen, button: String? = nil, focus: [String] = []) {
         _ = stack.last?.screen.send("willDisappear")
-        push(Page(id: id, screen: screen))
+        push(Page(id: id, screen: screen, button: button, focus: focus))
         guard screen.value("bar") == .null, screen.value("canSave") != .null, let settled = screen.settled else { return }
         screen.settled = { [weak self, weak screen] in
             let isChanged = settled()
@@ -142,6 +143,8 @@ final class ClientPages {
             return isChanged
         }
     }
+
+    func isShown(_ screen: AnyObject?) -> Bool { screen != nil && (modal?.screen === screen || stack.last?.screen === screen) }
 
     func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
 
@@ -154,6 +157,7 @@ final class ClientPages {
     func handle(_ name: String) -> Bool {
         switch name {
         case "settings": showSettings()
+        case "newChat": newChat()
         case "pageAction" where action == nil: if stack.last?.screen.value("canSave") == true { _ = stack.last?.screen.send("done") }
         case "settingsClosed": leaveSettings()
         case "pageClosed": back()
@@ -205,7 +209,7 @@ final class ClientPages {
 
     private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
         let bar = stack.last?.screen.value("bar"), button = bar?.asList?.first?.fields
-        guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
+        guard let item = button ?? bar?.fields, let title = item["title"]?.asString ?? stack.last?.button, item["hidden"]?.isTruthy != true else { return nil }
         return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
     }
 
@@ -305,6 +309,6 @@ final class ClientPages {
         guard let (made, title, key, _) = modal else { return }
         let button = made.value("primaryButton").fields, heading = made.value("heading").fields?["text"]?.asString
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
-                            "loading": button?["loading"] ?? false]])
+                            "loading": button?["loading"] ?? made.value("button").fields?["loading"] ?? false]])
     }
 }

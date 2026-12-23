@@ -6,6 +6,7 @@ import TelegramCore
 
 final class ClientAvatars {
     static let saved = "chatList:saved"
+    private static let badge = "peerStatus:"
 
     private let labels: ClientLabels
     let pictures: ClientPictures
@@ -40,6 +41,10 @@ final class ClientAvatars {
     func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
         if name == Self.saved {
             screen?.symbol("theme:Icon_SearchSaved", canvas, rect)
+            return true
+        }
+        if name.hasPrefix(Self.badge) {
+            if peers["peer:" + name.dropFirst(Self.badge.count)]?.isVerified == true { screen?.symbol("icon.peerCheck", canvas, rect) }
             return true
         }
         let key = name.components(separatedBy: ":letters:")[0]
