@@ -35,6 +35,7 @@ final class ClientStickerPanel {
         self.picked = picked
         sources = ClientStickerSources(account, engine: engine, sample: app.sample)
         screen = try app.screen("entertainment.panel", background: "#00000000") { _ in }
+        screen.bleed = 24
         for (tab, id) in Self.documents {
             let state: [String: Value] = tab == "emoji" ? ["menuPanel": true] : ["mode": "common", "menuPanel": true, "bottomInset": .int(ClientStickerSources.inset)]
             let made = try app.screen(id, background: "#00000000", state: state, backend: { [sources] in $0 == .account ? sources : nil }) { [weak self, weak app] in self?.extend($0, tab, app, labels) }

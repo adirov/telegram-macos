@@ -63,7 +63,6 @@ final class ClientApp {
         Desktop.back = { [weak self] in self?.escape() ?? false }
         Desktop.taken = { [weak self] name, modifiers in
             switch name {
-            case "f": self?.window?.send("find") ?? false
             case "enter": self?.main?.seekNext(older: modifiers & 1 == 0) ?? false
             default: self?.scroll(name) ?? false
             }

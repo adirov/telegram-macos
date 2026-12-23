@@ -109,8 +109,8 @@ on escape() {
     }
 }
 
-on find() {
-    if chat != nil && page == nil && !covered() { emit("search") }
+on key(name) {
+    if name == "search" && chat != nil && page == nil && !covered() { emit("search") } else { ui.pass() }
 }
 
 func headerButton(id) = ["id": id, "icon": id, "w": 30, "h": 30]
