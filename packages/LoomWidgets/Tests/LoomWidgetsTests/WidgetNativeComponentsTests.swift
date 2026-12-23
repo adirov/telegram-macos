@@ -3,6 +3,7 @@ import LoomCompiler
 @_spi(LoomTools) import LoomUI
 import LoomCompilerXPC
 import LoomCore
+import PlatformInputFixtures
 @testable import LoomWidgets
 
 private final class StubGlass: LoomHostedGlass {
@@ -61,7 +62,6 @@ final class WidgetNativeComponentsTests: XCTestCase {
     }
 
     func testNativeComponentsCompileInTheWidgetServiceAndRenderWithTheAppKit() throws {
-        _ = NSApplication.shared
         var glasses = 0
         LoomSandboxNatives.installed = LoomSandboxNatives(makeGlass: { _ in
             glasses += 1
@@ -72,9 +72,10 @@ final class WidgetNativeComponentsTests: XCTestCase {
         let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false,
                                         ask: { _ in }, request: { _, done in done(.failure(.notAllowed)) })
         let view = session.makeView(width: 360)
-        view.frame = NSRect(x: 0, y: 0, width: 360, height: 900)
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.contentView = view
+        view.frame = CGRect(x: 0, y: 0, width: 360, height: 900)
+        let stage = PlatformInputStage(size: view.frame.size)
+        stage.add(view)
+        defer { view.removeFromSuperview() }
         view.updateNow()
         for id in Self.ids {
             let element = try XCTUnwrap(view.element(id: id), id)

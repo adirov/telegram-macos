@@ -34,6 +34,7 @@ let package = Package(
             name: "LoomWidgetsTests",
             dependencies: [
                 "LoomWidgets",
+                .product(name: "PlatformInputFixtures", package: "PlatformMac"),
                 .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),

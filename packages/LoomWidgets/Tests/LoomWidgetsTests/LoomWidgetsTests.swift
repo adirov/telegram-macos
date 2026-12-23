@@ -8,6 +8,8 @@ import LoomCompilerServer
 @_spi(LoomTools) import LoomUI
 import LoomCompilerXPC
 import LoomCore
+import PlatformInputFixtures
+import PlatformMac
 import PlatformServices
 @testable import LoomWidgets
 
@@ -51,19 +53,21 @@ final class LoomWidgetsTests: XCTestCase {
     }
     """
 
+    private var stage = PlatformInputStage(size: CGSize(width: 1, height: 1))
+
+    private func input(_ kind: PlatformEventKind, key: UInt16? = nil, _ text: String? = nil, location: CGPoint = .zero) throws -> PlatformInputEvent {
+        try XCTUnwrap(stage.event(DesktopInputEvent(typeMask: DesktopInputEvent.mask(for: kind), kind: kind, clickCount: 1, characters: text, keyPress: key, location: location)))
+    }
+
     private func click(_ view: LoomView, _ id: String) throws {
         let element = try XCTUnwrap(view.findTappable(id))
-        let window = view.window ?? {
-            let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-            window.contentView = view
-            return window
-        }()
+        if view.hostWindow == nil {
+            stage = PlatformInputStage(size: view.frame.size)
+            stage.add(view)
+        }
         let rect = view.rect(of: element)
-        let location = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
-        let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        let up = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
-        view.mouseDown(with: down)
-        view.mouseUp(with: up)
+        let location = view.point(CGPoint(x: rect.midX, y: rect.midY), toHost: nil)
+        for kind in [PlatformEventKind.mouseDown, .mouseUp] { view.deliver(try input(kind, location: location)) }
         view.updateNow()
     }
 
@@ -115,7 +119,7 @@ final class LoomWidgetsTests: XCTestCase {
         let height = session.height(for: 320, fixed: 0)
         XCTAssertGreaterThanOrEqual(height, LoomWidgetSession.minimumHeight)
         let view = session.makeView(width: 320)
-        view.frame = NSRect(x: 0, y: 0, width: 320, height: height)
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: height)
         view.updateNow()
         XCTAssertEqual(view.element(id: "city")?.style.text, "Berlin")
 
@@ -160,18 +164,18 @@ final class LoomWidgetsTests: XCTestCase {
                 let physics = try XCTUnwrap(view.plugin(LoomPhysicsPlugin.self))
                 if name == "platformer" {
                     let scout = try XCTUnwrap(view.element(id: "scout"))
-                    let right = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "d", charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2))
-                    let jump = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+                    let right = try input(.keyDown, key: 2, "d")
+                    let jump = try input(.keyDown, key: 49, " ")
                     for _ in 0..<15 { physics.tick(1.0 / 30) }
                     let standing = try XCTUnwrap(physics.transform(for: scout))
-                    view.routeGameKey(right, down: true)
-                    view.routeGameKey(jump, down: true)
+                    view.routeWidgetKey(right, down: true)
+                    view.routeWidgetKey(jump, down: true)
                     for _ in 0..<5 { physics.tick(1.0 / 30) }
                     let jumping = try XCTUnwrap(physics.transform(for: scout))
                     XCTAssertGreaterThan(jumping.m41, standing.m41 + 4)
                     XCTAssertLessThan(jumping.m42, standing.m42 - 4)
-                    view.routeGameKey(right, down: false)
-                    view.routeGameKey(jump, down: false)
+                    view.routeWidgetKey(right, down: false)
+                    view.routeWidgetKey(jump, down: false)
                     physics.perform("p2d.place", [.string("scout"), .int(115), .int(128)])
                     for _ in 0..<6 { physics.tick(1.0 / 30); view.updateNow() }
                     XCTAssertEqual(view.runtime.value(of: "score"), .int(1))
@@ -210,7 +214,7 @@ final class LoomWidgetsTests: XCTestCase {
     func testNestedGameObjectsRespectTheLiveElementCap() {
         let source = #"ScrollView { List { for i in range(100) key i { HStack { for j in range(100) key j { Circle() } } } } }"#
         guard case let .ready(document) = compile(source) else { return XCTFail("nested rows") }
-        let runtime = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180)).runtime
+        let runtime = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 320, height: 180)).runtime
         XCTAssertNotNil(runtime.exceeded)
         XCTAssertLessThanOrEqual(runtime.liveElements, LoomWidgetProfile.maximumElements)
     }
@@ -222,7 +226,7 @@ final class LoomWidgetsTests: XCTestCase {
         ZStack { Scene3D(background: "#203040") { Mesh(.box) }; Physics { Circle().body(.dynamic) }; Text(count) }
         """
         guard case let .ready(document) = compile(source) else { return XCTFail("mixed game") }
-        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 320, height: 180))
         XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
         XCTAssertNotNil(view.plugin(LoomScenePlugin.self))
         XCTAssertEqual(view.runtime.activeSubscriptions, 0)
@@ -241,7 +245,7 @@ final class LoomWidgetsTests: XCTestCase {
         let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false,
                                         ask: { _ in }, request: { _, done in requests += 1; done(.success("x")) })
         let view = session.makeView(width: 320)
-        view.frame = NSRect(x: 0, y: 0, width: 320, height: session.height(for: 320, fixed: 0))
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: session.height(for: 320, fixed: 0))
         view.updateNow()
         try click(view, "refresh")
         XCTAssertEqual(requests, 0)
@@ -397,7 +401,7 @@ final class LoomWidgetsTests: XCTestCase {
                 let session = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
                 let height = session.height(for: 360, fixed: 0)
                 let png = try XCTUnwrap(LoomView.withSoftwareSnapshot { () -> Data? in
-                    let view = LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: NSRect(x: 0, y: 0, width: 360, height: height))
+                    let view = LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: CGRect(x: 0, y: 0, width: 360, height: height))
                     view.setPlaybackActive(true)
                     if let physics = view.plugin(LoomPhysicsPlugin.self) { for _ in 0..<20 { physics.tick(1.0 / 30) } }
                     if let scene = view.plugin(LoomScenePlugin.self) { for _ in 0..<20 { scene.tick(1.0 / 30) } }
