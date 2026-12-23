@@ -296,6 +296,13 @@ final class ClientMedia {
         return PlaybackSession(size: size.int64Value, edge: Int(edge.rounded(.up)), rate: 30, source: PlaybackSession.file(path))
     }
 
+    func cover(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect) {
+        let size = item.size, scale = max(rect.width / max(1, size.width), rect.height / max(1, size.height)), whole = CGSize(width: size.width * scale, height: size.height * scale)
+        let picture = CGRect(x: rect.midX - whole.width / 2, y: rect.midY - whole.height / 2, width: whole.width, height: whole.height)
+        let image = item.still.flatMap { pictures.image($0, edge: Double(max(whole.width, whole.height)) * Screen.scale) } ?? item.tiny.flatMap(pictures.tiny)
+        image?.draw(canvas, rect, Radii(item.kind == .round ? Double(rect.width) / 2 : 2), picture: picture)
+    }
+
     func toggle(_ item: ClientItem) {
         guard let message = item.message, let motion = item.motion else { return }
         if let player, player.key == item.key, player.message == message { return player.toggle() }

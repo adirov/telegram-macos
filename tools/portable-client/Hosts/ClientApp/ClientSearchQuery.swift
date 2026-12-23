@@ -46,6 +46,7 @@ struct ClientSearchQuery: Equatable {
     var source = everywhere
     var dates = ClientSearchDates()
     private(set) var chat: PeerId?
+    private(set) var thread: Int64?
     private(set) var sender: PeerId?
 
     var hasFilters: Bool { chat != nil || !dates.isEmpty }
@@ -54,10 +55,10 @@ struct ClientSearchQuery: Equatable {
 
     var location: SearchMessagesLocation {
         guard let chat else { return .general(scope: Self.scopes[source] ?? .everywhere, groupId: nil, tags: tab.tags, minDate: dates.first, maxDate: dates.end(), folderId: nil, communityId: nil) }
-        return .peer(peerId: chat, fromId: sender, tags: tab.tags, reactions: nil, threadId: nil, minDate: dates.first, maxDate: dates.end())
+        return .peer(peerId: chat, fromId: sender, tags: tab.tags, reactions: nil, threadId: thread, minDate: dates.first, maxDate: dates.end())
     }
 
-    mutating func limit(to chat: PeerId?, sender: PeerId? = nil) { (self.chat, self.sender) = (chat, chat == nil ? nil : sender) }
+    mutating func limit(to chat: PeerId?, thread: Int64? = nil, sender: PeerId? = nil) { (self.chat, self.thread, self.sender) = (chat, chat == nil ? nil : thread, chat == nil ? nil : sender) }
 
     func accepts(author: PeerId?) -> Bool { sender == nil || sender == author }
 

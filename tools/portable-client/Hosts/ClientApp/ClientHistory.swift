@@ -54,6 +54,8 @@ final class ClientHistory {
     private let view = MetaDisposable()
     private let disposables = DisposableSet()
     private weak var delegate: ClientHistoryDelegate?
+    var looked: (([MessageId]) -> Void)?
+    private var seen: [MessageId] = []
     private var entries: [MessageHistoryEntry] = []
     private var rows: [ClientRow] = []
     private var messages: [Int: MessageId] = [:]
@@ -466,6 +468,7 @@ final class ClientHistory {
             last = row.tiles.last?.id ?? messages[row.key] ?? last
         }
         if let last, let index = entries.last(where: { $0.message.id == last })?.index { markRead(index) }
+        report(list)
         guard !loading else { return }
         if earlier != nil, list.scrollOffset.y < 600, let first = entries.first?.index {
             loading = true
@@ -474,6 +477,17 @@ final class ClientHistory {
             loading = true
             DispatchQueue.main.async { [weak self] in self?.load(around: .message(last)) }
         }
+    }
+
+    private func report(_ list: Element) {
+        var y = top(list), shown: [MessageId] = []
+        for row in rows where y < list.frame.height {
+            y += row.height.rounded(.up)
+            if y > 0 { shown += row.tiles.isEmpty ? [messages[row.key]].compactMap { $0 } : row.tiles.map(\.id) }
+        }
+        guard shown != seen else { return }
+        seen = shown
+        DispatchQueue.main.async { [weak self] in self?.looked?(shown) }
     }
 
     private func markRead(_ index: MessageIndex) {

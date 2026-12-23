@@ -2,6 +2,8 @@ title "Telegram"
 meta background = "card"
 
 import text
+import ui
+import "./client.seek.loom"
 
 state stage = "loading"
 state chat = nil
@@ -20,6 +22,9 @@ state contacts = nil
 state place = nil
 state search = ""
 state finding = false
+state pins = false
+state seek = nil
+state seekText = ""
 state settings = false
 state page = nil
 state modal = nil
@@ -66,6 +71,8 @@ on escape() {
         emit("escapeUnused")
     } else if page != nil {
         emit("pageClosed")
+    } else if seek != nil && chat != nil {
+        emit("seekClosed")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
     } else if forwarding != "" {
@@ -81,6 +88,20 @@ on escape() {
         emit("placeBack")
     } else {
         emit("escapeUnused")
+    }
+}
+
+on key(name) {
+    if name == "search" && chat != nil && page == nil && !covered() { emit("seekOpened") } else { ui.pass() }
+}
+
+on fieldKey(name, id, send, modifiers) {
+    if name != "return" || id != "chat-search" {
+        ui.pass()
+    } else if contains(modifiers, "shift") {
+        emit("seekNewer")
+    } else {
+        emit("seekOlder")
     }
 }
 
@@ -257,6 +278,9 @@ ZStack(alignment: .topLeading) {
                 }.fillWidth().fillHeight().background(.background)
             } else {
                 VStack(spacing: 0) {
+                    if seek != nil {
+                        SeekBar(seek: seek, text: $seekText, covered: covered()).id("seek")
+                    } else {
                     HStack(spacing: 8, alignment: .center) {
                         if topicsHidden() {
                             IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: -10).accessibility(l10n("Navigation.back"), role: "button").id("chat-topics")
@@ -273,7 +297,12 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
                             .onTap { emit("chatMenu") }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
+                    }
                     Divider().fillWidth()
+                    if pins {
+                        Media("screen:pins").fillWidth().frame(height: 40).id("pins")
+                        Divider().fillWidth()
+                    }
                     Media("screen:history").fillWidth().fillHeight().id("history")
                     Divider().fillWidth()
                     if quote != nil {

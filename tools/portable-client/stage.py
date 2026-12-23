@@ -93,6 +93,7 @@ DOCUMENTS = {
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
     "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in ("header.pinned", "header.search-policy", "screen.mode-policy")},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
@@ -330,6 +331,7 @@ def build_app(base, cache):
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
     copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
+    copy(HERE / "Loom/client.pins.loom", output / "fixtures/client.pins.loom")
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()
     files.use_unix_newlines(output)
@@ -341,6 +343,7 @@ def build_app(base, cache):
     copy(HERE / "Loom/families", output / "assets/prelude/families")
     for icon in ICONS.values():
         copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
+    copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons/Icon_ChatPinnedList.svg", icons / "Icon_ChatPinnedList.svg")
     write(icons / "client.poll.unchecked.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 19 19"><rect x="1" y="1" width="17" height="17" rx="4" fill="none" stroke="black"/></svg>')
     write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
     media = output / "assets/media"

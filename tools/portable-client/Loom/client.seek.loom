@@ -1,0 +1,15 @@
+func seekStatus(seek) = seek.total > 0 ? l10n("Chat.SearchCount", seek.current, seek.total) : seek.empty ? l10n("News.SearchController.NoResults") : ""
+
+component SeekButton(image, title, enabled = true) {
+    IconAction(image: image, size: 32, enabled: enabled).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(title, role: "button")
+}
+
+component SeekBar(seek, text, covered) {
+    HStack(spacing: 4, alignment: .center) {
+        SearchInput(text: text, loading: seek.loading).fillWidth().disabled(covered).id("chat-search").onChange { emit("seek", text) }
+        Label(text: seekStatus(seek), role: "caption", tone: "secondary").lineLimit(1).monospaced().padding(h: 6).id("seek-count")
+        SeekButton(image: "icon.chatSearchDown", title: l10n("VoiceOver.Common.Previous"), enabled: seek.older).id("seek-older").onTap { if seek.older { emit("seekOlder") } }
+        SeekButton(image: "icon.chatSearchUp", title: l10n("VoiceOver.Common.Next"), enabled: seek.newer).id("seek-newer").onTap { if seek.newer { emit("seekNewer") } }
+        SeekButton(image: "theme:Icon_ChatSearchCancel:accent", title: l10n("VoiceOver.Common.Close")).id("seek-close").onTap { emit("seekClosed") }
+    }.padding(h: 12).frame(height: 50).fillWidth()
+}

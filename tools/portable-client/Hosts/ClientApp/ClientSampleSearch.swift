@@ -16,7 +16,7 @@ extension ClientSample {
                 }
             }
             found.sort { $0.index > $1.index }
-            return ClientSearchPage(messages: Array(found.prefix(count)), next: count < found.count ? .sample(count) : nil)
+            return ClientSearchPage(messages: Array(found.prefix(count)), next: count < found.count ? .sample(count) : nil, total: found.count)
         }
     }
 
@@ -46,7 +46,7 @@ extension ClientSample {
             message.tags.isSuperset(of: tags ?? []) && message.timestamp >= first ?? 0 && message.timestamp <= last ?? .max
         }
         switch location {
-        case let .peer(_, sender, tags, _, _, first, last): return (sender == nil || message.author?.id == sender) && fits(tags, first, last)
+        case let .peer(_, sender, tags, _, thread, first, last): return (thread == nil || message.threadId == thread) && (sender == nil || message.author?.id == sender) && fits(tags, first, last)
         case let .general(_, _, tags, first, last, _, _): return fits(tags, first, last)
         case let .sentMedia(tags): return fits(tags, nil, nil)
         }

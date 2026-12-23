@@ -68,6 +68,7 @@ func historyHead(m) = (m.forumTab ? [entry(l10n("ForumTopic.Context.New"), "menu
     + (m.locationPeer ? present([
         editItem(),
         m.repliesChat ? nil : entry(l10n("Chat.Context.Info"), "menu_show_info", "info"),
+        m.search ? entry(l10n("Context.Menu.Search"), "menu_search", "search") : nil,
         m.muted == nil ? nil : (m.muted ? entry(l10n("Chat.Context.DisableNotifications"), "menu_unmuted", "notifications")
             : entry(l10n("Chat.Context.EnableNotifications"), "menu_mute", "notifications"))
     ]) : [])
