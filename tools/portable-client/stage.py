@@ -79,13 +79,14 @@ APP = {
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
+    "EmojiOrderingTable.swift": PACKAGES / "TelegramHelpers/Sources/TelegramHelpers/EmojiData/EmojiOrderingTable.swift",
 }
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|ThemeSettings)\n", re.M)
 
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service", "picker")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},

@@ -150,7 +150,7 @@ final class ClientApp {
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
                       "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
-                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": "", "pins": false].merging(ClientChatSearch.closed) { $1 })
+                      "settings": false, "page": .null, "modal": .null, "picker": false, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": "", "pins": false].merging(ClientChatSearch.closed) { $1 })
     }
 
     private func apply(_ state: ClientSession.State) {

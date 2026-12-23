@@ -34,14 +34,15 @@ final class ClientMain {
     let menus: ClientMenus
     unowned let app: ClientApp
     private let avatars: ClientAvatars
-    private let media: ClientMedia
+    let media: ClientMedia
     let pages: ClientPages
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
     private var tools: ClientChatTools?
-    private var header = ClientChatHeader()
-    private var drafts: [PeerAndThreadId: Draft] = [:]
+    var stickers: ClientStickerPanel?
+    private(set) var header = ClientChatHeader()
+    private(set) var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
     private var pendingTasks: ClientTodo.Pending = .init()
     private var sharing: String?
@@ -111,7 +112,7 @@ final class ClientMain {
         offering.dispose()
     }
 
-    private var place: PeerAndThreadId? { history?.place }
+    var place: PeerAndThreadId? { history?.place }
     private var peerId: PeerId? { place?.peerId }
 
     func follow(_ target: ClientRoute.Target, message: Int32?) {
@@ -199,6 +200,7 @@ final class ClientMain {
         }
         pages.clear()
         if self.place != place {
+            app.show(["picker": false])
             history?.type(false)
             media.stop()
             do {
@@ -302,6 +304,7 @@ final class ClientMain {
         case "search": find(value)
         case "searchClosed": search = nil
         case "attach": attach()
+        case "pickerOpened": openStickers()
         case "dropped": attach((arguments.first?.asList ?? []).compactMap { $0.asString.map { URL(fileURLWithPath: $0) } })
         case "fileRemoved": if let place, let id = Int64(value) { attachments.remove(id, from: place) }
         case "typing":
@@ -393,6 +396,7 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, header: ClientChatHeader) {
         guard self.history == nil || self.history === history else { return }
         self.header = header
+        stickers?.restrict(header, isOwnChat: isOwnChat)
         app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
                            "closed": .bool(header.isClosed), "forum": .string(history.place.threadId == nil ? "" : String(history.peerId.toInt64()))]])
     }

@@ -68,6 +68,13 @@ final class ClientComposer: FieldEditing {
         editor.typingAttributes[key] = editor.typingAttributes[key] == nil ? true as NSNumber : nil
     }
 
+    func insert(_ text: String, emoji file: TelegramMediaFile? = nil) {
+        guard !editor.hasMarkedText() else { return }
+        let range = editor.selectedRange()
+        let attributes: [NSAttributedString.Key: Any] = file.map { [TextInputAttributes.customEmoji: TextInputTextCustomEmojiAttribute(fileId: $0.fileId.id, file: $0, emoji: text)] } ?? [:]
+        editor.replaceText(in: range, with: NSAttributedString(string: text, attributes: attributes))
+    }
+
     private func clear() {
         guard !editor.hasMarkedText() else { return }
         guard editor.selectedRange().length > 0 else { return editor.typingAttributes = [:] }
