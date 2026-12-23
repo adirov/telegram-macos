@@ -45,8 +45,9 @@ final class ClientMain {
     private var search: ClientSearch?
     private var seek: ClientChatSearch?
     private(set) var history: ClientHistory?
-    private var header = ClientChatHeader()
-    private var drafts: [PeerAndThreadId: Draft] = [:]
+    var stickers: ClientStickerPanel?
+    private(set) var header = ClientChatHeader()
+    private(set) var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
     private var sharing: (text: String, replaces: Bool)?
     private var arriving: [String] = []
@@ -136,7 +137,7 @@ final class ClientMain {
         offering.dispose()
     }
 
-    private var place: PeerAndThreadId? { history?.place }
+    var place: PeerAndThreadId? { history?.place }
     private var peerId: PeerId? { place?.peerId }
 
     func persistDraft() {
@@ -324,6 +325,7 @@ final class ClientMain {
         if !isShown {
             if let previous = self.place { draftStore.flush(place: previous) }
             isStarted = false
+            app.show(["picker": false])
             history?.type(false)
             media.stop()
             do {
@@ -446,7 +448,15 @@ final class ClientMain {
         case "forwardClosed": carry([])
         case "startBot": startBot()
         case "newest": history?.newest()
-        case "keyboardToggle": keyboard?.toggle()
+        case "partFieldButton":
+            switch arguments.last?.fields?["operation"]?.asString {
+            case "setKeyboardClosed": keyboard?.toggle()
+            case "openEntertainment":
+                let opens = app.window?.value("picker").isTruthy != true
+                app.show(["picker": .bool(opens)])
+                if opens { openStickers() }
+            default: return false
+            }
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "clusterMenu": chatMenu()
         case "search": seekMessages()
@@ -542,6 +552,7 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, header: ClientChatHeader) {
         guard self.history == nil || self.history === history else { return }
         self.header = header
+        stickers?.restrict(header, isOwnChat: isOwnChat)
         if !header.isEmpty { isStarted = false }
         showHeader()
     }

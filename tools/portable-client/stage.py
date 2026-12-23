@@ -72,6 +72,7 @@ WINDOWS_CLIPBOARD = {"Clipboard.swift", "Drop.swift", "Formats.swift", "Images.s
 APP = {
     "Account/LoomAppDataAuth.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAuth.swift",
     "Account/LoomAppDataSessions.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataSessions.swift",
+    **{f"Account/{name}.swift": PACKAGES / f"TelegramCoreBackend/Sources/TelegramCoreBackend/{name}.swift" for name in ("LoomStickerBrowser", "TelegramEngine+LoomReads")},
     "Account/LoomPasswordFlow.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPasswordFlow.swift",
     "Account/TextLanguageDetector.swift": PACKAGES / "OnDeviceSpeech/Sources/OnDeviceSpeech/Translate/TextLanguageDetector.swift",
     "Account/Translate.swift": PACKAGES / "OnDeviceSpeech/Sources/OnDeviceSpeech/Translate/Translate.swift",
@@ -90,6 +91,7 @@ APP = {
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
+    "EmojiOrderingTable.swift": PACKAGES / "TelegramHelpers/Sources/TelegramHelpers/EmojiData/EmojiOrderingTable.swift",
 }
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|FoundationUtils|InAppSettings|InputDataUI|Localization|Strings|TelegramHelpers|TelegramUtils|ThemeSettings)\n", re.M)
 
@@ -98,6 +100,7 @@ LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win
 WINDOWS = ("client.profile", "client.seek", "client.window")
 DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("general", "seek.field", "service")},
+    **{f"entertainment.{name}": "packages/EntertainmentUI/Sources/EntertainmentUI/Loom" for name in ("panel", "emojies", "stickers", "gifs")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
@@ -107,7 +110,7 @@ DOCUMENTS = {
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "calendar.modal settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
-    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "header.cluster header.part.layout header.search header.search-policy history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "header.cluster header.part.layout header.search header.search-policy history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view input.fieldbuttons.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
@@ -131,6 +134,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "client.seek.prev.disabled": {"file": "Icon_SearchArrow.svg", "tint": "palette.text@0.3"},
          "client.seek.next": {"file": "Icon_SearchArrow.svg", "flip": True, "tint": "palette.text"},
          "client.seek.next.disabled": {"file": "Icon_SearchArrow.svg", "flip": True, "tint": "palette.text@0.3"},
+         "icon.chatEntertainment.hover": {"file": "Icon_Entertainments.svg", "tint": "palette.accent"},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
          "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},

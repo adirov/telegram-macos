@@ -86,7 +86,7 @@ final class ClientInteractionsTests: XCTestCase {
         XCTAssertEqual(keyboard.emitted?("partKeyboardPress", ["", 0, 0, revision]), true)
         try sample.settle("closed") { !shown() }
         try sample.settle("sent") { sample.app.screens["history"]?.count("rows") ?? 0 > 8 }
-        try sample.tap("keyboard-toggle")
+        try sample.tap("composer.tap.keyboard")
         try sample.settle("reopened") { shown() }
     }
 }

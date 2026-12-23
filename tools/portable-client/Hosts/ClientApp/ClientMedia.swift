@@ -297,6 +297,16 @@ final class ClientMedia {
         canvas.text(block, x: Double(rect.minX), y: Double(rect.midY - block.size.height / 2), width: Double(rect.width), align: .center)
     }
 
+    func draw(_ file: FileMediaReference, _ canvas: Canvas, _ rect: CGRect) {
+        let item = item(file.media) { ClientResource(resource: $0, reference: file.resourceReference($0), type: $1, peerId: nil) }
+        let isFilled = item.kind != .sticker, across = rect.width / item.size.width, down = rect.height / item.size.height, scale = isFilled ? max(across, down) : min(across, down)
+        let size = CGSize(width: item.size.width * scale, height: item.size.height * scale)
+        let area = CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
+        canvas.clipping(rect, Radii()) { inner in
+            if !draw(item, inner, area) { inner.fill(isFilled ? rect : rect.insetBy(dx: rect.width / 8, dy: rect.height / 8), Radii(8), Ink(0.5, 0.5, 0.5, 0.12)) }
+        }
+    }
+
     @discardableResult
     private func draw(_ item: ClientItem, _ canvas: Canvas, _ rect: CGRect, player: ClientPlayer? = nil) -> Bool {
         let radii = item.kind == .round ? Radii(Double(rect.width) / 2) : Radii(), edge = Double(max(rect.width, rect.height)) * Screen.scale
