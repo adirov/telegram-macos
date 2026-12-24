@@ -1,6 +1,5 @@
 import Foundation
 import AppAnalytics
-import FeatureNavigation
 import InputView
 import PlatformServices
 import TelegramContext
@@ -11,6 +10,14 @@ public extension AppAction where Input == (PlatformWindow, String?, ChatTextInpu
 
 public extension AppAction where Input == (ChatTextInputState, Bool), Output == Range<String.Index>? {
     static var inputTextViewContextQueryRange: Self { .init("inputTextView.contextQueryRange") }
+}
+
+public extension AppAction where Input == (PlatformWindow, AnalyticsContext), Output == Void {
+    static var inputTextViewShowPremiumBoarding: Self { .init("inputTextView.showPremiumBoarding") }
+}
+
+public extension AppAction where Input == (window: PlatformWindow, date: Date, title: String, doneTitle: String, selected: (Date) -> Void), Output == Void {
+    static var inputTextViewSelectDate: Self { .init("inputTextView.selectDate") }
 }
 
 enum InputTextViewAppActions {
@@ -28,6 +35,6 @@ enum InputTextViewAppActions {
     static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation(); defer { presentation.end() }
-        FeatureNavigationAppActions.showPremiumBoardingObserved(context, window, .translations, true, nil, analyticsContext: origin)
+        AppActions.perform(.inputTextViewShowPremiumBoarding, context, (window, origin))
     }
 }

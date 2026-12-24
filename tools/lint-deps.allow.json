@@ -90,7 +90,6 @@
   "NumberPluralization -> small package": "Localization and SharedCore already link this package. It holds the plural rules of every language as one Swift table.",
   "TelegramIconsTheme -> small package": "Core icon theme module referenced by SharedCore",
   "WalletUI -> LoomTelegramAPI": "Binds native media and signing sessions to the shared app data protocols.",
-  "InputTextView -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WalletUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WebAppUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WidgetEngineContract -> LoomWireBytes": "Read and write the widget wire format with the shared little-endian helpers",
