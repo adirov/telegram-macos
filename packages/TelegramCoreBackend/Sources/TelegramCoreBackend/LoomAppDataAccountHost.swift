@@ -10,6 +10,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore; import TelegramTheme; import TelegramUtils
 @_exported import TelegramEngineBackend
+@_exported import TelegramPeerBackend
 import WalletContext
 
 extension LoomAppDataAuthBackend: LoomScreenLibrary {}
