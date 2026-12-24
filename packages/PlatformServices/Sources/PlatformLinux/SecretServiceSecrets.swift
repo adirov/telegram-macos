@@ -41,6 +41,13 @@ public final class SecretServiceSecrets: PlatformSecrets {
         self.bus = bus
     }
 
+    public func services(prefix: String) throws -> [String] {
+        try locked {
+            let services = try items([:]).compactMap { try bus.attributes(item: $0.path)["service"] }
+            return Set(services.filter { $0.utf8.starts(with: prefix.utf8) }).sorted()
+        }
+    }
+
     public func accounts(service: String) throws -> [String] {
         try locked {
             var accounts = Set<String>()

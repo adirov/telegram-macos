@@ -8,6 +8,7 @@ final class DatabaseKeyTests: XCTestCase {
     private final class Keyring: PlatformSecrets {
         var kept: [String: Data] = [:], failure: PlatformSecretsError?
 
+        func services(prefix: String) throws -> [String] { try check(kept.isEmpty || !DatabaseKey.service.hasPrefix(prefix) ? [] : [DatabaseKey.service]) }
         func accounts(service: String) throws -> [String] { try check(kept.keys.sorted()) }
         func read(service: String, account: String) throws -> Data? { try check(kept[account]) }
         func add(_ secret: Data, service: String, account: String) throws { kept[account] = try check(secret) }
