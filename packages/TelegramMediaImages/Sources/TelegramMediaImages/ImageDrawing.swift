@@ -48,6 +48,13 @@ func blurredImage(_ image: LoomPixelImage, radius: CGFloat, iterations: Int, acc
 }
 
 #if canImport(Darwin)
+public func textAttachmentFile(data: Data, filename: String) -> FileWrapper {
+    let wrapper = FileWrapper(regularFileWithContents: data)
+    wrapper.filename = filename
+    wrapper.preferredFilename = filename
+    return wrapper
+}
+
 public func prepareTextAttachments(_ attachments: [FileWrapper]) -> Signal<[URL], NoError> {
     return Signal { subscriber in
         

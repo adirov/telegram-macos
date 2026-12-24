@@ -1177,7 +1177,7 @@ public final class ChatInputView {
                     guard !attachments.isEmpty else { insert(paste.state); return }
                     let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
                     journey?.preparing()
-                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.compactMap(\.fileWrapper)) |> deliverOnMainQueue).start(next: { [weak self] urls in
+                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { textAttachmentFile(data: $0.data, filename: $0.filename) }) |> deliverOnMainQueue).start(next: { [weak self] urls in
                         if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
                             interaction.showPreviewSender(urls, true, paste.state, analyticsContext: analyticsContext, journey: journey)
                         } else if urls.isEmpty {

@@ -158,7 +158,7 @@ final class StoryInputComposer {
                     }
                     let attachmentAction = chatSession.captureDeferredSendAction()
                     if !attachments.isEmpty {
-                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.compactMap(\.fileWrapper)) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
+                        self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.map { textAttachmentFile(data: $0.data, filename: $0.filename) }) |> deliverOnMainQueue).start(next: { [weak chatSession] urls in
                             if !urls.isEmpty, attachmentAction.takeIfCurrent() {
                                 chatSession?.showPreviewSender(urls, asMedia: true, caption: paste.state, analyticsContext: nil, journey: nil)
                             }
