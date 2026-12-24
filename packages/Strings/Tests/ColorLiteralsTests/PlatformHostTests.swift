@@ -141,6 +141,21 @@ final class PlatformHostTests: XCTestCase {
         XCTAssertFalse(host.hasFocus(in: window.root))
     }
 
+    func testHasSheetHasNoAnswerYet() {
+        XCTAssertFalse((makeWindow() as PlatformWindow).hasSheet)
+    }
+
+    func testTitlebarButtonFramesHaveNoAnswerYet() {
+        XCTAssertTrue((makeWindow() as PlatformWindow).titlebarButtonFrames.isEmpty)
+    }
+
+    func testReplaceEditedTextHasNoAnswerYetAndKeepsTheFocus() {
+        let window = makeWindow(), field = add(CGRect(x: 0, y: 0, width: 10, height: 10), to: window.root)
+        window.makeFirstResponder(field)
+        (window as PlatformWindow).replaceEditedText(of: field, with: "Text")
+        XCTAssertTrue(window.focusTarget === field)
+    }
+
     func testDeliveryPassesOnlyTheKindsTheMacPasses() {
         let view = Recorder(frame: CGRect(x: 0, y: 0, width: 10, height: 10)), host: PlatformHost = view
         host.deliver(Pointer(.rightMouseDown))
