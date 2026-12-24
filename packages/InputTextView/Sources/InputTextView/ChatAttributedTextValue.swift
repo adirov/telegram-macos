@@ -74,7 +74,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
     }
 
     public func textUrl(at index: Int) -> String? {
-        (value(TextInputAttributes.textUrl, at: index)?.value as? TextInputTextUrlAttribute)?.url
+        (originalValue(value(TextInputAttributes.textUrl, at: index)?.value) as? TextInputTextUrlAttribute)?.url
     }
 
     public func formattedDate(at index: Int) -> (data: TextViewFormattedDateData, range: NSRange)? {
@@ -116,7 +116,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
         var replaceRanges: [(NSRange, String)] = []
         string.enumerateAttributes(in: NSRange(location: 0, length: string.length), options: [.reverse]) { attributes, range, _ in
             if let value = attributes[.link], let url = linkURL(value), url != (modified.string as NSString).substring(with: range) {
-                modified.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
+                modified.addAttribute(TextInputAttributes.textUrl, value: comparableValue(TextInputTextUrlAttribute(url: url)), range: range)
             }
             if let sticker = attributes[TextInputAttributes.embedded] as? InlineStickerItem, case let .attribute(emoji) = sticker.source {
                 modified.addAttribute(TextInputAttributes.customEmoji, value: TextInputTextCustomEmojiAttribute(fileId: emoji.fileId, file: emoji.file, emoji: emoji.emoji), range: range)
