@@ -1,0 +1,15 @@
+[package]
+name = "client-hevc"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+
+[profile.dev]
+opt-level = 2
+
+[workspace]
