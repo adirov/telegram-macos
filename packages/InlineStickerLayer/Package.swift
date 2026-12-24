@@ -84,7 +84,5 @@ let portableOnly = true
 
 if portableOnly {
 package.platforms = nil
-package.products = ["InlineStickers", "InlineStickersShare"].map { .library(name: $0, targets: [$0]) }
-package.dependencies = ["SharedCore", "TelegramContext"].map { .package(name: $0, path: "../" + $0) }
-package.targets = [inlineStickersShare, inlineStickers, inlineStickersTests]
+package.targets.removeAll { $0.name == "InlineStickerLayerTests" }
 }

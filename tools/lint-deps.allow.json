@@ -109,7 +109,7 @@
   "LoomPluginsCore -> LoomCompilerXPC": "Checks documents against the shared sandbox profiles and compiles packages in the isolated compiler, as LoomPlugins did before the split",
   "LoomTelegramAddons -> LoomTelegram": "The add-on prelude and guide derive their shared components and rules from the Telegram profile.",
   "InlineStickerLayer -> LottiePlayer": "Renders animated custom emoji stickers without depending on video or HLS playback.",
-  "InputTextView -> ChatModeTypes": "Resolve formatted date text and remap UTF-16 caption entities with the shared message helpers.",
+  "InputTextView -> MessageTypes": "Resolve formatted date text and remap UTF-16 caption entities with the shared message helpers.",
   "LocalAnimations -> LottiePlayer": "Loads bundled Lottie animation assets without depending on video or HLS playback.",
   "LottiePlayer -> ApiCredentials": "Lottie disk caching uses the configured application container.",
   "LottiePlayer -> ContentDigest": "Names media decode inputs by the SHA-256 of their content without CommonCrypto",

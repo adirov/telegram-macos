@@ -1,5 +1,5 @@
 {
-  "total": 312,
+  "total": 313,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -27,6 +27,7 @@
     "InAppSettings",
     "InlineStickerLayer",
     "InputDataUI",
+    "InputTextView",
     "InputView",
     "InstantPageRendering",
     "InviteLinksUI",
@@ -122,7 +123,7 @@
     "InAppSettings": ["InAppSettings"],
     "InlineStickerLayer": ["InlineStickerLayer", "InlineStickers", "InlineStickersShare", "InlineText"],
     "InputDataUI": ["InputDataUI"],
-    "InputTextView": ["CaptionText", "MessageSelection", "RichTextPasteCore"],
+    "InputTextView": ["CaptionText", "InputTextView", "MessageSelection", "RichTextPasteCore"],
     "InputView": ["ChatInputText", "InputView"],
     "InstantPageRendering": ["InstantPageCore", "InstantPageRendering"],
     "InstantPageUI": ["InstantPageDocument", "InstantPageState"],

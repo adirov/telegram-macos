@@ -19,6 +19,13 @@ let layoutTargets: [Target] = [
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
 ]
 
+let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let screenModules = [
+    "AppAnalytics", "InlineStickerLayer", "InputDataUI", "InputView", "LottiePlayer", "OnDeviceSpeech", "PlatformServices", "SharedCore", "TelegramContext",
+    "TelegramTheme", "TelegramUtils",
+]
+let screens = screenModules.map { Target.Dependency.product(name: $0, package: $0) } + [.product(name: "MessageTypes", package: "ChatModeTypes")] + loomText
+
 let package: Package
 if !portableOnly {
 package = Package(
@@ -50,7 +57,7 @@ package = Package(
                 "CaptionText",
                 "MessageSelection",
                 "RichTextPasteCore",
-                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "MessageTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -90,6 +97,21 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
+    ]
+)
+} else if !engine.isEmpty {
+package = Package(
+    name: "InputTextView",
+    products: [.library(name: "InputTextView", targets: ["InputTextView"])],
+    dependencies: (screenModules + ["ChatModeTypes", "Loom", "LoomTelegram"]).map { .package(name: $0, path: "../" + $0) },
+    targets: layoutTargets + [
+        .target(
+            name: "InputTextView",
+            dependencies: ["CaptionText", "MessageSelection", "RichTextPasteCore"] + screens,
+            path: "Sources/InputTextView",
+            exclude: ["Loom"],
+            plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "InputTextViewModelTests", dependencies: ["InputTextView", "RichTextPasteCore"] + screens),
     ]
 )
 } else {

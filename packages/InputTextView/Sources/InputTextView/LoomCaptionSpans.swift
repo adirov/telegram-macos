@@ -1,5 +1,4 @@
 import CaptionText
-import ChatModeTypes
 import InputDataUI
 import LoomCore
 import InlineStickerLayer
@@ -7,6 +6,7 @@ import InputView
 import PlatformServices; import FoundationUtils
 import LottiePlayer
 import LoomUI
+import MessageTypes
 import Postbox
 import Strings
 import TelegramTheme
