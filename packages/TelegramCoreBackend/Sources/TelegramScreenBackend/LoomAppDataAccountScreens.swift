@@ -23,9 +23,14 @@ extension LoomAppDataAccountHooks {
                  visibility: Signal<LoomTelegramReadVisibility, NoError>, openPeer: @escaping (PeerId, LoomCall) -> Void,
                  openMessage: @escaping (MessageId, LoomCall) -> Void, openURL: @escaping (String, LoomCall) -> Void,
                  share: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
-        self.init(visibility: visibility)
+        self.init(screensOf: context, visibility: visibility)
         (self.present, self.openPeer, self.openMessage, self.openURL, self.share, self.block) = (present, openPeer, openMessage, openURL, share, block)
-        (self.context, self.features, accountManager) = (context, features, context.sharedContext.accountManager)
+        self.features = features
+    }
+
+    public init(screensOf context: any AccountContextProtocol & LoomBackendContext, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
+        self.init(visibility: visibility)
+        (self.context, accountManager) = (context, context.sharedContext.accountManager)
         languageCode = appearanceSignal |> map { Optional($0.language.baseLanguageCode) }
         activeAccounts = context.sharedContext.activeAccountsWithInfo |> map { primary, accounts in accounts.map { ($0.account, $0.peer, $0.account.id == primary) } }
         chatLocation = context.globalPeerHandler.get() |> map { ($0?.peerId, $0?.threadId) }

@@ -32,6 +32,7 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
+            .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "WindowChrome", package: "LoomAppKit"),

@@ -13,6 +13,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
+import TelegramScreenBackend
 import TelegramTheme
 import ThemeSettings
 import WindowChrome
@@ -40,6 +41,7 @@ public final class TelegramStart {
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         libraries = StartLibraries(shared.accountManager, window: window)
         WindowChrome.install()
+        TelegramPeerAvatars.install()
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] _ in environment }))

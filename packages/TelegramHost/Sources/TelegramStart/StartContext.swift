@@ -10,6 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
+import TelegramScreenBackend
 import TelegramUtils
 
 final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
@@ -32,16 +33,13 @@ final class StartShared: SharedAccountCore, SharedAccountContextProtocol {
     private func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
 }
 
-extension PeerChannelMemberCategoriesContextsManager: @retroactive LoomMemberRequests {}
-
 final class StartContext: AccountContextCore<StartShared>, AccountContextProtocol, LoomBackendContext, LoomUIContextProviding {
     let loomUI: LoomUIEnvironment
     let debug = false
     var privacy: Signal<AccountPrivacySettings?, NoError> { .single(nil) }
     private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
     private(set) lazy var data: LoomAppDataAccountBackend = {
-        var hooks = LoomAppDataAccountHooks(visibility: .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }))
-        hooks.context = self
+        let hooks = LoomAppDataAccountHooks(screensOf: self, visibility: .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }))
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 

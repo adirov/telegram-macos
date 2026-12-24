@@ -344,5 +344,6 @@
   "TelegramStart -> AuthUI": "Opens sign-in when no account is signed in, as the app target does on the Mac",
   "TelegramStart -> SettingsUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> TelegramEngineBackend": "Gives the documents the app data of the engine, as the app target does on the Mac",
+  "TelegramStart -> TelegramScreenBackend": "Connect the peer picker, the avatars and the hooks of the account's screens in the start code",
   "WindowChrome -> PlatformServices": "Asks the platform whether the title bar can blur what is behind it"
 }
