@@ -1,6 +1,9 @@
 import PlatformServices
 import PlatformWindows
 import XCTest
+#if os(Windows)
+import ucrt
+#endif
 
 final class WindowsSecretsTests: XCTestCase {
     private final class FakeProtection: WindowsDataProtection {
@@ -82,10 +85,26 @@ final class WindowsSecretsTests: XCTestCase {
         assertThrows(.failed, try secrets.read(service: "s", account: "b"))
     }
 
-    func testADamagedFileDoesNotHideTheOthers() throws {
+    func testADamagedFileIsAnErrorAndNeverMissing() throws {
+        try secrets.add(Data([2]), service: "s", account: "b")
+        let file = try XCTUnwrap(files().first)
         try secrets.add(Data([1]), service: "s", account: "a")
-        try Data("broken".utf8).write(to: folder.appendingPathComponent("0.secret"))
-        XCTAssertEqual(try secrets.accounts(service: "s"), ["a"])
+        let whole = try Data(contentsOf: file)
+        for damaged in [Data(), Data("broken".utf8), Data(whole.dropLast())] {
+            try damaged.write(to: file)
+            assertThrows(.failed, try secrets.read(service: "s", account: "b"))
+            assertThrows(.failed, try secrets.accounts(service: "s"))
+            assertThrows(.failed, try secrets.add(Data([3]), service: "s", account: "b"))
+            assertThrows(.failed, try secrets.replace(Data([3]), service: "s", account: "b"))
+            assertThrows(.failed, try secrets.save(Data([3]), service: "s", account: "b"))
+            assertThrows(.failed, try secrets.remove(service: "s", account: "b"))
+            XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+            XCTAssertTrue(try secrets.replace(Data([1]), service: "s", account: "a"))
+            XCTAssertEqual(try files().count, 2)
+            XCTAssertEqual(try Data(contentsOf: file), damaged)
+        }
+        try whole.write(to: file)
+        XCTAssertEqual(try secrets.read(service: "s", account: "b"), Data([2]))
     }
 
     func testARefusedProtectionKeepsTheOldSecret() throws {
@@ -95,5 +114,42 @@ final class WindowsSecretsTests: XCTestCase {
         assertThrows(.failed, try secrets.add(Data([2]), service: "s", account: "b"))
         XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
         XCTAssertEqual(try secrets.accounts(service: "s"), ["a"])
+    }
+
+    func testAReplacementThatCannotBeWrittenKeepsTheOldSecret() throws {
+        try secrets.add(Data([1]), service: "s", account: "a")
+        let file = try XCTUnwrap(files().first)
+        #if os(Windows)
+        var reader: UnsafeMutablePointer<FILE>?
+        XCTAssertEqual(file.path.withCString { fopen_s(&reader, $0, "rb") }, 0)
+        defer { fclose(reader) }
+        #else
+        try XCTSkipIf(geteuid() == 0)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        #endif
+        assertThrows(.failed, try secrets.replace(Data([2]), service: "s", account: "a"))
+        XCTAssertEqual(try secrets.read(service: "s", account: "a"), Data([1]))
+        XCTAssertEqual(try files().map(\.lastPathComponent), [file.lastPathComponent])
+    }
+
+    func testRemovingByPrefixLeavesSimilarNamesAlone() throws {
+        XCTAssertEqual(try secrets.services(prefix: ""), [])
+        for service in ["org.telegram.ton-wallet.b", "org.telegram.ton-wallet.a", "org.telegram.ton-walletx.a", "org.telegram.ton-wallet"] {
+            try secrets.add(Data([1]), service: service, account: "1")
+            try secrets.add(Data([2]), service: service, account: "2")
+        }
+        XCTAssertEqual(try secrets.services(prefix: "org.telegram.ton-wallet."), ["org.telegram.ton-wallet.a", "org.telegram.ton-wallet.b"])
+        try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet.")
+        XCTAssertEqual(try secrets.services(prefix: ""), ["org.telegram.ton-wallet", "org.telegram.ton-walletx.a"])
+        XCTAssertEqual(try files().count, 4)
+    }
+
+    func testADamagedFileIsNotReportedAsRemoved() throws {
+        try secrets.add(Data([1]), service: "org.telegram.ton-wallet.a", account: "1")
+        try Data("broken".utf8).write(to: folder.appendingPathComponent("0.secret"))
+        assertThrows(.failed, try secrets.services(prefix: "org.telegram.ton-wallet."))
+        assertThrows(.failed, try secrets.removeAll(servicePrefix: "org.telegram.ton-wallet."))
+        XCTAssertEqual(try files().count, 2)
     }
 }
