@@ -101,6 +101,28 @@ let platform: Target.Dependency = .product(name: "PlatformServices", package: "P
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
+let services: Package.Dependency = .package(name: "PlatformServices", path: "../PlatformServices")
+let enginePackages: [Package.Dependency] = engine.isEmpty ? [] : [.package(name: "Strings", path: "../Strings"), .package(name: "Loom", path: "../Loom"), .package(name: "TelegramEngine", path: engine)]
+let inlineResults: [Target.Dependency] = engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")]
+let inlineResultsTests: [Target.Dependency] = ["InlineResultRules"] + engineModules
+let trimming: [Target.Dependency] = ["VideoTrimCore", platform, signals] + loom
+let trimmingTests: [Target.Dependency] = ["VideoTrimming", signals] + loom
+let controlTargets: [Target] = [
+    .target(name: "MediaPlaybackControls", dependencies: [platform],
+            path: "Sources/AudioPlayerCore",
+            exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
+            sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+    .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform],
+                path: "Tests/TelegramMediaTests/AudioPlayerCore",
+                exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
+                sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
+]
+let engineTargets: [Target] = engine.isEmpty ? [] : [
+    .target(name: "InlineResultRules", dependencies: inlineResults, path: "InlineResultRules"),
+    .testTarget(name: "InlineResultRulesTests", dependencies: inlineResultsTests),
+    .target(name: "VideoTrimming", dependencies: trimming, path: "VideoTrimming"),
+    .testTarget(name: "VideoTrimmingTests", dependencies: trimmingTests),
+]
 package = Package(
     name: "TelegramMedia",
     products: [
@@ -109,21 +131,6 @@ package = Package(
         .library(name: "VideoTrimCore", targets: ["VideoTrimCore"]),
         .library(name: "MediaPlaybackControls", targets: ["MediaPlaybackControls"]),
     ],
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")]
-        + (engine.isEmpty ? [] : [.package(name: "Strings", path: "../Strings"), .package(name: "Loom", path: "../Loom"), .package(name: "TelegramEngine", path: engine)]),
-    targets: loopTargets + [
-        .target(name: "MediaPlaybackControls", dependencies: [platform],
-                path: "Sources/AudioPlayerCore",
-                exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
-                sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
-        .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform],
-                    path: "Tests/TelegramMediaTests/AudioPlayerCore",
-                    exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
-                    sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("LOOM_PORTABLE")]),
-    ] + (engine.isEmpty ? [] : [
-        .target(name: "InlineResultRules", dependencies: engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")], path: "InlineResultRules"),
-        .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
-        .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform, signals] + loom, path: "VideoTrimming"),
-        .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", signals] + loom),
-    ]))
+    dependencies: [services] + enginePackages,
+    targets: loopTargets + controlTargets + engineTargets)
 }
