@@ -86,11 +86,7 @@ else
     esac
     PATH_REMAP="build.rustflags=[\"--remap-path-prefix=$HOME/.cargo=~/.cargo\", \"--remap-path-prefix=$REPOSITORY_ROOT=telegrammacos\"]"
     CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/lib" "$CARGO_BIN" build --config "$PATH_REMAP" --package wallet-engine --release --locked
-    if [ "$LIBRARY" = wallet_engine.lib ]; then
-        LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_we/g' "$ENGINE_CARGO_DIR/lib/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
-    else
-        cp "$ENGINE_CARGO_DIR/lib/release/$LIBRARY" "$BUILD_DIR/$LIBRARY"
-    fi
+    LC_ALL=C sed -b 's/rust_eh_personality/rust_eh_personal_we/g' "$ENGINE_CARGO_DIR/lib/release/$LIBRARY" > "$BUILD_DIR/$LIBRARY"
 fi
 
 CARGO="$CARGO_BIN" CARGO_TARGET_DIR="$ENGINE_CARGO_DIR/xtask" "$CARGO_BIN" run \
