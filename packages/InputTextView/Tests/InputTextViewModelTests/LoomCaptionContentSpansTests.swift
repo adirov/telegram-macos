@@ -1,8 +1,10 @@
 import Foundation
 import InlineStickerLayer
 import InputView
-import LoomAppKit; import Colors; import TelegramTheme
+import Colors
+import LoomCore
 import LoomUI
+import TelegramTheme
 import XCTest
 @testable import InputTextView
 

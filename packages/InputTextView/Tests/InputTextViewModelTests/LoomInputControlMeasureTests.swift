@@ -1,16 +1,11 @@
 import XCTest
 import Foundation
 import LoomCore
-import LoomAppKit; import Colors
+import LoomUI
 @testable import InputTextView
 
 final class LoomInputControlMeasureTests: XCTestCase {
     private let font = LoomFont.normal(.text)
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func fresh(_ text: String, width: CGFloat, font: LoomFont) -> CGFloat {
         if text.isEmpty {

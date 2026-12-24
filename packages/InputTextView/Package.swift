@@ -69,7 +69,7 @@ package = Package(
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
-            name: "InputTextViewTests",
+            name: "InputTextViewModelTests",
             dependencies: [
                 "InputTextView",
                 "RichTextPasteCore",
@@ -78,6 +78,17 @@ package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
+            ]),
+        .testTarget(
+            name: "InputTextViewTests",
+            dependencies: [
+                "InputTextView",
+                "RichTextPasteCore",
+                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),

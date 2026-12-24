@@ -1,7 +1,7 @@
 import XCTest
 import AppAnalytics
 import InputView
-import LoomAppKit; import Colors
+import PlatformServices
 import TelegramContext
 import TelegramCore
 @testable import InputTextView
