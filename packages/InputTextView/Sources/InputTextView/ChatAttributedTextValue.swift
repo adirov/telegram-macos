@@ -2,7 +2,7 @@ import Foundation
 import InlineStickerLayer
 import InputView
 import MessageSelection
-import LoomUI; import PlatformServices; import FoundationUtils
+import LoomCore; import LoomUI; import PlatformServices; import FoundationUtils
 
 public struct ChatAttributedTextValue: ChatTextValue {
     private let text: NSAttributedString
@@ -124,7 +124,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
             }
         }
         for (range, emoji) in replaceRanges.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
-            modified.replaceCharacters(in: range, with: emoji)
+            modified.replaceExactly(in: range, with: emoji)
         }
         return (ChatTextCopy(text: modified.string, attributes: chatTextAttributes(from: modified)), modified)
     }
@@ -134,13 +134,13 @@ public struct ChatAttributedTextValue: ChatTextValue {
         ChatTextCopy.separate(result.mutableString)
         var first = result.mutableString.rangeOfCharacter(from: .whitespacesAndNewlines)
         while result.length > 0, first.location == 0 {
-            result.deleteCharacters(in: NSRange(location: 0, length: 1))
+            result.replaceExactly(in: NSRange(location: 0, length: 1), with: "")
             first = result.mutableString.rangeOfCharacter(from: .whitespacesAndNewlines)
         }
         while result.length > 0 {
             let swift = result.string
             guard swift.rangeOfCharacter(from: .whitespacesAndNewlines, options: [], range: swift.index(before: swift.endIndex) ..< swift.endIndex) != nil else { break }
-            result.deleteCharacters(in: NSRange(location: result.length - 1, length: 1))
+            result.replaceExactly(in: NSRange(location: result.length - 1, length: 1), with: "")
         }
         return result
     }

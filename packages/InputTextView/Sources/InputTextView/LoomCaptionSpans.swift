@@ -53,7 +53,7 @@ extension LoomCaptionSpans {
             replacements.append(NSRange(item.range))
         }
         let placeholder = "🤡"
-        for range in replacements.reversed() { displayed.replaceCharacters(in: range, with: placeholder) }
+        for range in replacements.reversed() { displayed.replaceExactly(in: range, with: placeholder) }
         func mapped(_ offset: Int) -> Int {
             var result = min(max(0, offset), source.length)
             for range in replacements where range.location < offset {
