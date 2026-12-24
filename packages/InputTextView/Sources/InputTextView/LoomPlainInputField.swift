@@ -90,7 +90,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         var run = NSRange()
         let first = storage.attributes(at: 0, effectiveRange: &run)
         let uniform = run.length == storage.length && first.count == attributes.count
-            && attributes.allSatisfy { key, value in (first[key] as AnyObject?)?.isEqual(value) == true }
+            && attributes.allSatisfy { key, value in (first[key] as? AnyHashable).map { $0 == value as? AnyHashable } == true }
         if !uniform { storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length)) }
         layout()
     }
