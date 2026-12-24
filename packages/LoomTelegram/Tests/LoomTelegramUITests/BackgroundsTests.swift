@@ -4,18 +4,7 @@ import XCTest
 @testable import LoomTelegram
 @testable import LoomUI
 
-final class BackgroundsTests: WindowTestCase {
-    override func tearDown() {
-        closeTestWindows(detach: true)
-        super.tearDown()
-    }
-
-    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: theme, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200))
-        return mountTestView(view, windows: &windows)
-    }
-
+extension BackgroundsTests {
     private func gradient(_ l: LoomLayer) throws -> LoomGradientLayer {
         try XCTUnwrap(l.sublayers?.first(where: { $0 is LoomGradientLayer }) as? LoomGradientLayer)
     }
@@ -443,21 +432,6 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(try wallpaper(plain, "w").cornerRadius, 8)
     }
 
-    func testQueuedFlushAfterUpdateNowDoesNothing() throws {
-        let view = try makeView("state c = \"red\"\nVStack { Rect().frame(width: 20, height: 20).background(c) }")
-        var updates = 0
-        view.onUpdate = { _ in updates += 1 }
-        view.runtime.set("c", .string("blue"))
-        view.updateNow()
-        XCTAssertEqual(updates, 1)
-        drainMainQueue()
-        XCTAssertEqual(updates, 1)
-        view.runtime.set("c", .string("green"))
-        drainMainQueue()
-        drainMainQueue()
-        XCTAssertEqual(updates, 2)
-    }
-
     func testMaterialsArePooledAndFreed() throws {
         weak var weakView: LoomView?
         weak var weakMaterial: LoomMaterial?
@@ -474,12 +448,6 @@ final class BackgroundsTests: WindowTestCase {
         drain { weakView == nil && weakMaterial == nil }
         XCTAssertNil(weakView)
         XCTAssertNil(weakMaterial)
-    }
-
-    private func drainMainQueue() {
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
     }
 
     private func drain(until done: () -> Bool) {

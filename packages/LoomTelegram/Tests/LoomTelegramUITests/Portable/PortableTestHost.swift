@@ -72,7 +72,9 @@ func makeNativeInputContext() -> LoomUIContext {
     LoomUIContext(theme: .light, localize: { $0 }, nativeControls: [.textField])
 }
 
-func mountTestView(_ view: LoomView, windows: inout [TestWindow]) -> LoomView {
+enum OffscreenWindow { case hidden, orderedFront }
+
+func mountTestView(_ view: LoomView, windows: inout [TestWindow], offscreen: OffscreenWindow? = nil) -> LoomView {
     windows.append(makeTestWindow(showing: view))
     view.updateNow()
     return view
@@ -90,7 +92,7 @@ func sendClick(_ view: LoomView, _ point: CGPoint) { view.click(at: point) }
 class WindowTestCase: XCTestCase {
     var windows: [TestWindow] = []
 
-    func mountWindow(_ view: LoomView) { windows.append(makeTestWindow(showing: view)) }
+    func mountWindow(_ view: LoomView, titled: Bool = false) { windows.append(makeTestWindow(showing: view)) }
 
     func closeLastTestWindow() { closeTestWindow(windows.removeLast()) }
 

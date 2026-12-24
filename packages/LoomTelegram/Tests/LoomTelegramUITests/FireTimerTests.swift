@@ -5,9 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class FireTimerTests: XCTestCase {
-    var windows: [NSWindow] = []
-
+extension FireTimerTests {
     override func tearDown() {
         windows.forEach { $0.contentView = nil; $0.close() }
         windows = []
@@ -138,16 +136,6 @@ final class FireTimerTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(l.painter.drawnShare), l.currentShare, accuracy: 0.001, "the hidden ring keeps its last share")
         v.isHidden = false
         XCTAssertTrue(l.painter.isRunning)
-    }
-
-    func testPaintStepsFollowTheHeadSpeed() throws {
-        let g = FireTimerGeometry.make(CGSize(width: 45, height: 45), lineWidth: 2)
-        func schedule(remaining: Double, timeout: Double) -> FireTimerPaintSchedule {
-            FireTimerPaintSchedule(geometry: g, lineWidth: 2, scale: 2, remaining: remaining, timeout: timeout, wall: 0, colorCount: 1, perSecondStep: 0)
-        }
-        XCTAssertEqual(try XCTUnwrap(schedule(remaining: 15, timeout: 30).delay(at: 0)), 0.5 / (2 * .pi * Double(g.radius) * 2 / 30), accuracy: 0.0001)
-        XCTAssertGreaterThan(try XCTUnwrap(schedule(remaining: 86400, timeout: 86400 * 7).delay(at: 0)), 60, "a week-long ring wakes up rarely")
-        XCTAssertNil(schedule(remaining: 15, timeout: 30).delay(at: 15))
     }
 
     func testFreshTimerHoldsAtNinetyNinePercentLikeLegacy() throws {
@@ -484,5 +472,4 @@ final class FireTimerTests: XCTestCase {
         XCTAssertTrue(try timerLayer(v).painter.isRunning)
         XCTAssertFalse(v.frameClockRunning)
     }
-
 }

@@ -7,38 +7,7 @@ import LoomTools
 @testable import LoomUI
 import XCTest
 
-final class LiveRegistryTests: XCTestCase {
-    private let id = "main.split"
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-live-\(UUID())")
-    private var source: URL { root.appendingPathComponent("packages/ChatListUI/Sources/ChatListUI/Loom/main.split.loom") }
-    private var bundled: URL { root.appendingPathComponent("bundled.loom") }
-    private var oldCompiler: ((String, String?, LoomLibraries?, LoomTrust) throws -> (document: Document, sourceMap: [Int32: Range<Int>]))!
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try write(layout("leading"))
-        try Data(layout("leading").utf8).write(to: bundled)
-        oldCompiler = LoomCompilation.compile
-        LoomCompilation.compile = { text, prelude, libraries, trust in
-            XCTAssertFalse(Thread.isMainThread)
-            XCTAssertEqual(trust, .app)
-            return try LoomCompiler.compileWithSourceMap(text, prelude: prelude, libraries: libraries, trust: trust)
-        }
-    }
-
-    override func tearDownWithError() throws {
-        LoomCompilation.compile = oldCompiler
-        try FileManager.default.removeItem(at: root)
-    }
-
-    private func layout(_ side: String) -> String {
-        "meta layout = \"\(side)\"\nText(\"Split\")"
-    }
-
-    private func write(_ text: String, atomic: Bool = true) throws {
-        try Data(text.utf8).write(to: source, options: atomic ? .atomic : [])
-    }
-
+extension LiveRegistryTests {
     private func waitUntil(_ predicate: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(3)
         while !predicate() && Date() < deadline {
@@ -121,13 +90,6 @@ final class LiveRegistryTests: XCTestCase {
         XCTAssertTrue(waitUntil { view.theme.colors["accent"] == LoomTheme.rgb(0xff4422) })
         try FileManager.default.removeItem(at: file)
         XCTAssertTrue(waitUntil { view.theme.colors["accent"] == LoomTheme.light.colors["accent"] })
-    }
-
-    func testCheckoutPreludeMatchesBundledPrelude() throws {
-        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let resources = package.appendingPathComponent("Sources/LoomTelegram/Resources")
-        let source = try String(contentsOf: resources.appendingPathComponent("prelude.loom"), encoding: .utf8)
-        XCTAssertTrue(LoomPrelude.expand(LoomPrelude.assemble(source, families: resources.appendingPathComponent("families"))) == LoomPrelude.telegram)
     }
 }
 #endif

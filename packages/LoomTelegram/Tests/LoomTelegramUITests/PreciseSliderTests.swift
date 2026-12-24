@@ -5,18 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class PreciseSliderTests: WindowTestCase {
-    private func makeView(_ source: String, width: CGFloat = 401, height: CGFloat = 300) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: width, height: height))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
-    }
-
+extension PreciseSliderTests {
     private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, at fraction: CGFloat) -> NSEvent {
         let r = view.rect(of: e)
         let p = view.convert(NSPoint(x: r.minX + r.width * fraction, y: r.midY), to: nil)
@@ -102,21 +91,6 @@ final class PreciseSliderTests: WindowTestCase {
         view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.25))
         view.mouseUp(with: mouse(.leftMouseUp, view, slider, at: 0.25))
         XCTAssertEqual(view.runtime.value(of: "v")?.asDouble ?? 0, 0.25, accuracy: 0.01)
-    }
-
-    private func row(_ args: String) throws -> (LoomView, [(String, [Value])]) {
-        try (makeView("Screen { Card { PreciseSliderRow(\(args)) } }"), [])
-    }
-
-    func testRowHeightsFollowLegacy() throws {
-        for (args, height) in [("value: 0.5, id: \"p\"", 40.0), ("value: 0.5, id: \"p\", markers: [\"1\", \"9\"]", 60.0), ("value: 0.5, id: \"p\", showValue: \"5\"", 60.0), ("value: 0.5, id: \"p\", showValue: \"5\", editable: true", 68.0)] as [(String, CGFloat)] {
-            let (view, _) = try row(args)
-            let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
-            var box: Element? = slider.parent
-            while let b = box, b.kind != .zstack { box = b.parent }
-            XCTAssertEqual(box?.frame.height, height, args)
-            XCTAssertEqual(view.rect(of: slider).maxY - (box.map { view.rect(of: $0).minY } ?? 0), height == 40 ? 30 : height - 10, args)
-        }
     }
 
     func testRowEmitsUpdatesAndEdit() throws {

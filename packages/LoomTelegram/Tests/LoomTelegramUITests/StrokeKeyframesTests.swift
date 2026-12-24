@@ -14,7 +14,7 @@ private final class PressGlass: LoomHostedGlass {
     func update(_ spec: LoomGlassSpec, size: CGSize, transition: LoomGlassTransition?) {}
 }
 
-final class StrokeKeyframesTests: WindowTestCase {
+extension StrokeKeyframesTests {
     private func makeView(_ source: String, media: [String: PressBox] = [:], window: Bool = false, glass: Bool = false) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         var native: LoomUIContext?
@@ -46,21 +46,6 @@ final class StrokeKeyframesTests: WindowTestCase {
     private func shape(_ view: LoomView, _ id: String) throws -> CAShapeLayer {
         let l = try XCTUnwrap(view.element(id: id)?.renderObject as? LoomLayer)
         return try XCTUnwrap(Renderer.strokeShapes(l).first)
-    }
-
-    func testTheModelParsesStrokeTracksAndPerTrackCurves() throws {
-        let k = try XCTUnwrap(LoomKeyframes.parse(.record([
-            "strokeStart": .list([.int(0), .int(1)]), "strokeStartCurve": .string("easeIn"),
-            "strokeEnd": .list([.int(0), .int(1)]), "strokeEndCurve": .string("easeOut"),
-            "dashPhase": .list([.int(0), .int(8)]), "duration": .double(1.25), "repeat": .bool(true),
-        ])))
-        XCTAssertEqual(k.values["strokeStart"], [0, 1])
-        XCTAssertEqual(k.values["strokeEnd"], [0, 1])
-        XCTAssertEqual(k.values["lineDashPhase"], [0, 8])
-        XCTAssertEqual(k.trackCurves["strokeStart"], .named("easeIn"))
-        XCTAssertEqual(k.trackCurves["strokeEnd"], .named("easeOut"))
-        XCTAssertNil(k.trackCurves["lineDashPhase"])
-        XCTAssertEqual(k.repeatCount, .infinity)
     }
 
     func testStrokeTracksAnimateThePathShapeWithTheirOwnCurves() throws {

@@ -6,7 +6,7 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-final class TextLinkValueTests: XCTestCase {
+extension TextLinkValueTests {
     private final class Box {
         var copied: [NSAttributedString] = []
         var menus: [LoomTextMenu] = []
@@ -55,8 +55,6 @@ final class TextLinkValueTests: XCTestCase {
         view.setTextSelection(e, NSRange(location: 0, length: (e.textLayout as! TextBox).string.length))
         view.copy(nil)
     }
-
-    private let spans = "VStack { Text(spans: [[\"text\": \"Write to \"], [\"text\": \"the desk\", \"link\": \"link:0\"], [\"text\": \" or visit \"], [\"text\": \"the site\", \"link\": \"link:1\"]]).selectable().onLink { }.padding(16) }"
 
     func testAMarkdownLinkReachesTheMenuAsAMarkdownLinkWithItsText() throws {
         let (view, window, box) = try makeView("VStack { Text(\"Pay via [the site](https://telegram.org) today\").markdown().selectable().padding(16) }")
@@ -125,15 +123,5 @@ final class TextLinkValueTests: XCTestCase {
         XCTAssertNil(menu.linkValue)
         XCTAssertNil(menu.linkText)
         XCTAssertEqual(menu.text, "Write")
-    }
-
-    func testMergingKeepsTheScreenResolverOverTheBaseOne() {
-        let base = LoomLibraries()
-        base.linkValue = { _ in "base" }
-        let screen = LoomLibraries()
-        screen.linkValue = { _ in "screen" }
-        XCTAssertEqual(base.merged(with: screen).linkValue?("x") as? String, "screen")
-        XCTAssertEqual(base.merged(with: LoomLibraries()).linkValue?("x") as? String, "base")
-        XCTAssertNil(LoomLibraries().merged(with: LoomLibraries()).linkValue)
     }
 }

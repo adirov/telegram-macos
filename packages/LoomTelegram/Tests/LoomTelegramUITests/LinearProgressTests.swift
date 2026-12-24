@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class LinearProgressTests: WindowTestCase {
+extension LinearProgressTests {
     private func makeView(_ source: String) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 300, height: 100))
@@ -17,21 +17,6 @@ final class LinearProgressTests: WindowTestCase {
         let e = try XCTUnwrap(view.element(id: "bar"))
         let l = try XCTUnwrap(e.renderObject as? BarLayer)
         return (e, l, try XCTUnwrap(l.linear))
-    }
-
-    func testOptionsParseTheLegacySettings() {
-        let o = LoomLinearOptions(.record(["align": .string("center"), "round": .bool(true), "radius": .int(0), "minimum": .bool(true), "fetching": .double(0.5), "ranges": .list([.list([.double(0.1), .double(0.4)]), .list([.double(0.9), .double(0.2)])]), "preview": .double(0.7), "scrubber": .string("x"), "live": .bool(false)]))
-        XCTAssertEqual(o.align, .center)
-        XCTAssertTrue(o.round)
-        XCTAssertEqual(o.radius, 0)
-        XCTAssertTrue(o.minimum)
-        XCTAssertEqual(o.ranges, [0.1 ..< 0.4])
-        XCTAssertEqual(o.preview, 0.7)
-        XCTAssertFalse(o.live)
-        XCTAssertEqual(LoomLinearOptions.playback(.record(["duration": .double(10), "offset": .double(4), "speed": .double(1.5), "seek": .int(3)])), LoomLinearOptions.Playback(duration: 10, begin: nil, offset: 4, speed: 1.5, seek: 3))
-        XCTAssertNil(LoomLinearOptions.playback(.null))
-        XCTAssertEqual(LoomLinearOptions(.null).align, .bottom)
-        XCTAssertTrue(LoomLinearOptions(.null).live)
     }
 
     func testLayoutFollowsLinearProgressControl() throws {
