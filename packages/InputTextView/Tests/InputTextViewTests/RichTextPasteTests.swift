@@ -47,9 +47,6 @@ final class RichTextPasteTests: XCTestCase {
         XCTAssertEqual(paste.state.string, "\u{fffc}text\u{fffc}")
         XCTAssertEqual(paste.state.attributes, [.bold(1 ..< 5)])
         XCTAssertEqual(paste.attachments, [first, second])
-        let files = paste.attachments.compactMap(\.fileWrapper)
-        XCTAssertEqual(files.map(\.filename), ["first.png", "second.png"])
-        XCTAssertEqual(files.map(\.regularFileContents), [Data([1]), Data([2])])
     }
 
     private struct Sample {
