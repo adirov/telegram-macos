@@ -49,6 +49,10 @@ swift build --package-path <folder> --product TelegramEnginePackageTests
 swift test --package-path <folder> --skip-build
 ```
 
+## Wallet
+
+`WalletContext` is staged too. It needs the wallet engine, so the package has the module only when `packages/WalletEngine` was built before staging (see its README). Everything the wallet stores goes through `WalletSecrets.swift`, under the names the Mac app uses, and every write is read back. Without a secret store nothing is opened or created. A reset that can't list or can't remove everything is an error.
+
 ## Windows x64 and ARM64
 
 Everything runs in PowerShell on the machine itself. The checkout can have any `core.autocrlf` and `core.symlinks` setting: the staged sources are the same, byte for byte, as on Linux. Install, all for the machine's own processor:
