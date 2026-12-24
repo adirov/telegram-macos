@@ -122,7 +122,7 @@ final class PortableEvent: PlatformInputEvent, LoomInputEvent {
     }
 }
 
-open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
+open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, LoomWindowSystem {
     public weak var rootController: LoomController?
     public var copyhandler: (() -> Void)?
     public var pastehandler: (() -> Bool)?
@@ -135,6 +135,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     public override init(size: CGSize) {
         super.init(size: size)
         PortableHosts.installBridge()
+        system = self
         observers = [(Self.didBecomeKeyNotification, PlatformApplicationEvent.windowDidBecomeKey), (Self.didResignKeyNotification, .windowDidResignKey)].map { name, event in
             observe(name, of: self) { [weak self] in
                 self.map { $0.key.set($0.isKeyWindow) }
@@ -177,7 +178,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
         closeModals?(self)
     }
 
-    public func orderFrontRegardless() { orderFront(nil) }
     public func performClose(_ sender: Any?) { close() }
     public func setTyping(_ typing: Bool, over main: PlatformWindow) {}
     public func raise(by offset: CGFloat, display: Bool) { slide(by: CGSize(width: 0, height: -offset)) }
@@ -186,15 +186,17 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     public func point(_ point: CGPoint, from source: PlatformWindow) -> CGPoint { CGPoint(x: point.x + source.frame.minX - origin.x, y: point.y + source.frame.minY - origin.y) }
     public func point(of event: PlatformInputEvent) -> CGPoint? { event.hostWindow.map { point(event.locationInWindow, from: $0) } }
 
-    public var canBecomeKey: Bool { _canBecomeKey }
-    public var visibleScreenFrame: CGRect? { Platform.current.screens.main?.visibleFrame }
     public var contentHost: PlatformHost? { root }
     public func hasFocus(in host: PlatformHost) -> Bool {
         guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }
         return view.isDescendant(of: host)
     }
 
-    @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
+    public func isOccluded(_ window: LoomViewWindow) -> Bool? { nil }
+    public func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { Platform.current.screens.main?.visibleFrame }
+    public func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
+    public func isFullScreen(_ window: LoomViewWindow) -> Bool? { isShownFullScreen }
+    public func titleChanged(of window: LoomViewWindow) {}
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
     public var isExposed: Bool { isVisible }
     public var hasSheet: Bool { false }
@@ -215,7 +217,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow {
     }
 
     public func replaceEditedText(of field: AnyObject, with text: String) {}
-    public var isFullScreen: Bool { isShownFullScreen }
+    open override var isFullScreen: Bool { isShownFullScreen }
     open func setTitle(_ title: String) { self.title = title }
 
     public func markDocumentEdited(_ edited: Bool) {}
