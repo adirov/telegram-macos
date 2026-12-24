@@ -90,6 +90,23 @@ final class LoomCaptionContentSpansTests: XCTestCase {
         }
     }
 
+    func testTouchingLinksStayApartInTheAttributedText() {
+        let addresses = ["https://telegram.org/faq", "https://core.telegram.org/api"]
+        let ranges = [NSRange(location: 0, length: 3), NSRange(location: 3, length: 3)]
+        let spans = [Span("onetwo", font: .systemFont(ofSize: 15), color: .white)]
+        let text = LoomCaptionSpans(spans: spans, formats: zip(ranges, addresses).map { ($0, .textUrl($1)) }).attributed
+        let links = LoomCaptionSpans(spans: spans, formats: zip(ranges, addresses).map { ($0, .link($1)) }).attributed
+        let value = ChatAttributedTextValue(text)
+        XCTAssertEqual((0 ..< 6).map(value.textUrl(at:)), [0, 0, 0, 1, 1, 1].map { addresses[$0] })
+        XCTAssertNil(value.textUrl(at: 6))
+        let expected: [ChatTextInputAttribute] = [.url(0 ..< 3, addresses[0]), .url(3 ..< 6, addresses[1])]
+        for copied in [text, links] {
+            let (copy, rtf) = ChatAttributedTextValue.legacy(copied) { $0 as? String }
+            XCTAssertEqual(copy.attributes, expected)
+            XCTAssertEqual(ChatAttributedTextValue(rtf).textUrl(at: 3), addresses[1])
+        }
+    }
+
     func testPlainSpanContentKeepsOneRunAndNoMarks() {
         let content = LoomCaptionContent(LoomCaptionSpans(spans: [Span("Show more", font: .boldSystemFont(ofSize: 13), color: .white)], formats: []))
         XCTAssertEqual(content.runs.count, 1)

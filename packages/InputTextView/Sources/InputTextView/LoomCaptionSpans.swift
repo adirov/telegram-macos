@@ -153,7 +153,7 @@ extension LoomCaptionSpans {
                 text.addAttribute(TextInputAttributes.underline, value: true as NSNumber, range: range)
             case .linkUnderline: text.addAttribute(.underlineStyle, value: true, range: range)
             case .spoiler: text.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range)
-            case let .textUrl(url): text.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
+            case let .textUrl(url): text.addAttribute(TextInputAttributes.textUrl, value: comparableValue(TextInputTextUrlAttribute(url: url)), range: range)
             case let .textMention(mention): text.addAttribute(TextInputAttributes.textMention, value: mention, range: range)
             case let .quote(data): text.addAttribute(TextInputAttributes.quote, value: data, range: range)
             case let .customEmoji(emoji): text.addAttribute(TextInputAttributes.customEmoji, value: emoji, range: range)
