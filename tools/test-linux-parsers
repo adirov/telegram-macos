@@ -138,6 +138,7 @@ SUITES = [
     {"package": "RingBuffer", "suite": "RingBufferTests", "submodules": []},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": []},
+    {"package": "LoomTelegram", "suite": "LoomPlatformHostsTests", "submodules": ["packages/Loom"]},
     {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomTelegramAPI", "suite": "TextDetectionTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},

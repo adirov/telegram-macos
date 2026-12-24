@@ -64,6 +64,7 @@ package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ],
             path: "Sources/InputTextView",
             exclude: ["Loom"],

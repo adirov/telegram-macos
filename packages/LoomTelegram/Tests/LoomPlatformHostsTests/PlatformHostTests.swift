@@ -5,7 +5,7 @@ import LoomNavigation
 import LoomUI
 import PlatformServices
 import XCTest
-@testable import Colors
+@testable import LoomPlatformHosts
 
 final class PlatformHostTests: XCTestCase {
     private final class Recorder: LoomHostView {

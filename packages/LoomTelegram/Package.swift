@@ -23,11 +23,15 @@ platformTestDependencies += [
 
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
 
+let portableLoom: [Target.Dependency] = ["LoomCore", "LoomNavigation", "LoomUI"].map {
+    .product(name: $0, package: "Loom", condition: .when(platforms: [.linux, .windows, .android]))
+}
+
 let package = Package(
     name: "LoomTelegram",
     platforms: [.macOS(.v10_13)],
     products: [
-        .library(name: "LoomTelegram", targets: ["LoomTelegram"]),
+        .library(name: "LoomTelegram", targets: ["LoomTelegram", "LoomPlatformHosts"]),
         .executable(name: "loom-screens", targets: ["loom-screens"]),
         .plugin(name: "LoomScreensPlugin", targets: ["LoomScreensPlugin"]),
     ],
@@ -45,6 +49,8 @@ let package = Package(
                 "PlatformServices",
             ],
             resources: [.copy("Resources/prelude.loom"), .copy("Resources/families"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/skins.md"), .copy("Resources/contracts.json"), .copy("Resources/TelegramLibraries.json"), .copy("Resources/modules")]),
+        .target(name: "LoomPlatformHosts", dependencies: ["PlatformServices"] + portableLoom),
+        .testTarget(name: "LoomPlatformHostsTests", dependencies: ["LoomPlatformHosts", "PlatformServices"] + portableLoom),
         .executableTarget(
             name: "loom-screens",
             dependencies: [
