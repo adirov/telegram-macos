@@ -679,6 +679,14 @@ private func installInputTextViewAppActions() {
         let (window, from, draft, analyticsContext, onUse) = input
         LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
     }
+    AppActions.register(.inputTextViewShowPremiumBoarding) { context, input in
+        let (window, analyticsContext) = input
+        FeatureNavigationAppActions.showPremiumBoardingObserved(context, window, .translations, true, nil, analyticsContext: analyticsContext)
+    }
+    AppActions.register(.inputTextViewSelectDate) { context, input in
+        let selected = input.selected
+        AppActions.perform(.featureSelectDate, context, (input.window, input.date, nil, .date(title: input.title, doneTitle: input.doneTitle), nil, { date, _ in selected(date) }, nil, nil))
+    }
 }
 
 private func installInstantPageAppActions() {

@@ -13,7 +13,7 @@ import TelegramUtils
 import TelegramContext
 import InlineStickerLayer
 import TelegramTheme; import PlatformServices
-import InputDataUI; import FeatureNavigation
+import InputDataUI
 import LoomCore
 import LoomUI
 
@@ -402,11 +402,11 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             } else {
                 defaultDate = Date(timeIntervalSince1970: Date().timeIntervalSince1970 + 60 * 60)
             }
-            AppActions.perform(.featureSelectDate, context, (window, defaultDate, nil, .date(title: L.edit.postSuggestionDateTitle, doneTitle: L.modal.done), nil, { [weak self] date, _ in
+            AppActions.perform(.inputTextViewSelectDate, context, (window, defaultDate, L.edit.postSuggestionDateTitle, L.modal.done, { [weak self] date in
                 self?.interactions.update { current in
                     return chatTextInputAddDateAttribute(current, selectionRange: textRange.min ..< textRange.max, date: Int32(date.timeIntervalSince1970))
                 }
-            }, nil, nil))
+            }))
         case .clear:
             self.interactions.update({ current in
                 return chatTextInputClearFormattingAttributes(current)
