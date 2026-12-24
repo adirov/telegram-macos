@@ -51,9 +51,7 @@ final class PasscodeKeychain: PasscodeStorage {
             throw PasscodeError.biometricsUnavailable
         }
         try self.perform { secrets, service in
-            if try !secrets.replace(data, service: service, account: account) {
-                try secrets.add(data, service: service, account: account)
-            }
+            try secrets.save(data, service: service, account: account)
         }
     }
 

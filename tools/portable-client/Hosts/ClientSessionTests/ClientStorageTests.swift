@@ -95,6 +95,11 @@ private final class Keyring: PlatformSecrets {
         if let error { throw error }
     }
 
+    func services(prefix: String) throws -> [String] {
+        try answer()
+        return Array(Set(kept.keys.map { String($0.prefix { $0 != "/" }) }.filter { $0.hasPrefix(prefix) }))
+    }
+
     func accounts(service: String) throws -> [String] {
         try answer()
         return kept.keys.filter { $0.hasPrefix(service + "/") }.map { String($0.dropFirst(service.count + 1)) }
