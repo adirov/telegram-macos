@@ -1,22 +1,28 @@
 import Foundation
-import LoomAppKit
 import LoomCore
-import InputDataUI
+import PlatformServices
 
-let storyViewerMotion = LoomMotionPlan("stories.viewer.motion", bundle: .module)
+package protocol StoryMorphMotion {
+    func fades(_ config: Value, _ openness: Value) -> LoomRecord
+    func timeline(_ states: Value, _ size: Value, _ config: Value) -> LoomRecord
+}
 
-struct StoryMorphSpring: Equatable {
-    var omega: Double
-    var damping: Double
+package struct StoryMorphSpring: Equatable {
+    package var omega: Double
+    package var damping: Double
 
-    static let position = StoryMorphSpring(omega: 21.0, damping: 0.84)
-    static let width = StoryMorphSpring(omega: 22.5, damping: 0.74)
-    static let height = StoryMorphSpring(omega: 19.0, damping: 0.76)
-    static let roundness = StoryMorphSpring(omega: 15.0, damping: 0.92)
-    static let openness = StoryMorphSpring(omega: 21.0, damping: 1.0)
-    static let collapse = StoryMorphSpring(omega: 23.56, damping: 1.0)
+    package init(omega: Double, damping: Double) {
+        (self.omega, self.damping) = (omega, damping)
+    }
 
-    func solve(_ t: Double, displacement x0: Double, velocity v0: Double) -> (x: Double, v: Double) {
+    package static let position = StoryMorphSpring(omega: 21.0, damping: 0.84)
+    package static let width = StoryMorphSpring(omega: 22.5, damping: 0.74)
+    package static let height = StoryMorphSpring(omega: 19.0, damping: 0.76)
+    package static let roundness = StoryMorphSpring(omega: 15.0, damping: 0.92)
+    package static let openness = StoryMorphSpring(omega: 21.0, damping: 1.0)
+    package static let collapse = StoryMorphSpring(omega: 23.56, damping: 1.0)
+
+    package func solve(_ t: Double, displacement x0: Double, velocity v0: Double) -> (x: Double, v: Double) {
         if t <= 0 {
             return (x0, v0)
         }
@@ -50,7 +56,7 @@ struct StoryMorphSpring: Equatable {
         }
     }
 
-    func settlingTime(displacement x0: Double, velocity v0: Double, tolerance: Double) -> Double {
+    package func settlingTime(displacement x0: Double, velocity v0: Double, tolerance: Double) -> Double {
         if abs(x0) <= tolerance && abs(v0) * StoryMorphSampling.step <= tolerance {
             return 0
         }
@@ -67,31 +73,35 @@ struct StoryMorphSpring: Equatable {
     }
 }
 
-struct StoryMorphChannel: Equatable {
-    var from: Double
-    var to: Double
-    var velocity: Double
-    var spring: StoryMorphSpring
-    var tolerance: Double
+package struct StoryMorphChannel: Equatable {
+    package var from: Double
+    package var to: Double
+    package var velocity: Double
+    package var spring: StoryMorphSpring
+    package var tolerance: Double
 
-    func value(at t: Double) -> Double {
+    package func value(at t: Double) -> Double {
         return self.to + self.spring.solve(t, displacement: self.from - self.to, velocity: self.velocity).x
     }
 
-    func velocity(at t: Double) -> Double {
+    package func velocity(at t: Double) -> Double {
         return self.spring.solve(t, displacement: self.from - self.to, velocity: self.velocity).v
     }
 
-    var settlingTime: Double {
+    package var settlingTime: Double {
         return self.spring.settlingTime(displacement: self.from - self.to, velocity: self.velocity, tolerance: self.tolerance)
     }
 }
 
-struct StoryMorphShape: Equatable {
-    var rect: CGRect
-    var cornerRadius: CGFloat
+package struct StoryMorphShape: Equatable {
+    package var rect: CGRect
+    package var cornerRadius: CGFloat
 
-    var roundness: CGFloat {
+    package init(rect: CGRect, cornerRadius: CGFloat) {
+        (self.rect, self.cornerRadius) = (rect, cornerRadius)
+    }
+
+    package var roundness: CGFloat {
         let half = min(self.rect.width, self.rect.height) / 2.0
         if half <= 0 {
             return 0
@@ -99,62 +109,66 @@ struct StoryMorphShape: Equatable {
         return max(0, min(1, self.cornerRadius / half))
     }
 
-    var isValid: Bool {
+    package var isValid: Bool {
         let values = [self.rect.minX, self.rect.minY, self.rect.width, self.rect.height, self.cornerRadius]
         return values.allSatisfy { $0.isFinite } && self.rect.width >= 1 && self.rect.height >= 1
     }
 
-    func state(openness: CGFloat) -> StoryMorphState {
+    package func state(openness: CGFloat) -> StoryMorphState {
         return StoryMorphState(center: CGPoint(x: self.rect.midX, y: self.rect.midY), size: self.rect.size, roundness: self.roundness, openness: openness)
     }
 }
 
-struct StoryMorphState: Equatable {
-    var center: CGPoint
-    var size: CGSize
-    var roundness: CGFloat
-    var openness: CGFloat
+package struct StoryMorphState: Equatable {
+    package var center: CGPoint
+    package var size: CGSize
+    package var roundness: CGFloat
+    package var openness: CGFloat
 
-    var rect: CGRect {
+    package init(center: CGPoint, size: CGSize, roundness: CGFloat, openness: CGFloat) {
+        (self.center, self.size, self.roundness, self.openness) = (center, size, roundness, openness)
+    }
+
+    package var rect: CGRect {
         return CGRect(x: self.center.x - self.size.width / 2.0, y: self.center.y - self.size.height / 2.0, width: self.size.width, height: self.size.height)
     }
 }
 
-struct StoryMorphVelocity: Equatable {
-    var center: CGPoint
-    var size: CGSize
-    var roundness: CGFloat
-    var openness: CGFloat
+package struct StoryMorphVelocity: Equatable {
+    package var center: CGPoint
+    package var size: CGSize
+    package var roundness: CGFloat
+    package var openness: CGFloat
 
-    static let zero = StoryMorphVelocity(center: .zero, size: .zero, roundness: 0, openness: 0)
+    package static let zero = StoryMorphVelocity(center: .zero, size: .zero, roundness: 0, openness: 0)
 }
 
-struct StoryMorphSprings: Equatable {
-    var position: StoryMorphSpring
-    var width: StoryMorphSpring
-    var height: StoryMorphSpring
-    var roundness: StoryMorphSpring
-    var openness: StoryMorphSpring
+package struct StoryMorphSprings: Equatable {
+    package var position: StoryMorphSpring
+    package var width: StoryMorphSpring
+    package var height: StoryMorphSpring
+    package var roundness: StoryMorphSpring
+    package var openness: StoryMorphSpring
 
-    static let expand = StoryMorphSprings(position: .position, width: .width, height: .height, roundness: .roundness, openness: .openness)
-    static let collapse = StoryMorphSprings(position: .collapse, width: .collapse, height: .collapse, roundness: .collapse, openness: .collapse)
+    package static let expand = StoryMorphSprings(position: .position, width: .width, height: .height, roundness: .roundness, openness: .openness)
+    package static let collapse = StoryMorphSprings(position: .collapse, width: .collapse, height: .collapse, roundness: .collapse, openness: .collapse)
 }
 
-struct StoryMorphPlan: Equatable {
-    static let geometryTolerance: Double = 0.2
-    static let unitTolerance: Double = 0.002
+package struct StoryMorphPlan: Equatable {
+    package static let geometryTolerance: Double = 0.2
+    package static let unitTolerance: Double = 0.002
 
-    let centerX: StoryMorphChannel
-    let centerY: StoryMorphChannel
-    let width: StoryMorphChannel
-    let height: StoryMorphChannel
-    let roundness: StoryMorphChannel
-    let openness: StoryMorphChannel
-    let duration: Double
-    let from: StoryMorphState
-    let to: StoryMorphState
+    package let centerX: StoryMorphChannel
+    package let centerY: StoryMorphChannel
+    package let width: StoryMorphChannel
+    package let height: StoryMorphChannel
+    package let roundness: StoryMorphChannel
+    package let openness: StoryMorphChannel
+    package let duration: Double
+    package let from: StoryMorphState
+    package let to: StoryMorphState
 
-    init(from: StoryMorphState, to: StoryMorphState, velocity: StoryMorphVelocity = .zero, springs: StoryMorphSprings) {
+    package init(from: StoryMorphState, to: StoryMorphState, velocity: StoryMorphVelocity = .zero, springs: StoryMorphSprings) {
         self.from = from
         self.to = to
         let geometry = StoryMorphPlan.geometryTolerance
@@ -168,7 +182,7 @@ struct StoryMorphPlan: Equatable {
         self.duration = [self.centerX, self.centerY, self.width, self.height, self.roundness, self.openness].map { $0.settlingTime }.max() ?? 0
     }
 
-    func state(at t: Double) -> StoryMorphState {
+    package func state(at t: Double) -> StoryMorphState {
         if t <= 0 {
             return self.from
         }
@@ -183,7 +197,7 @@ struct StoryMorphPlan: Equatable {
         )
     }
 
-    func velocity(at t: Double) -> StoryMorphVelocity {
+    package func velocity(at t: Double) -> StoryMorphVelocity {
         if t >= self.duration {
             return .zero
         }
@@ -196,14 +210,14 @@ struct StoryMorphPlan: Equatable {
     }
 }
 
-struct StoryMorphGeometry: Equatable {
-    let bubble: CGRect
-    let cornerRadius: CGFloat
-    let contentScale: CGFloat
-    let contentFrame: CGRect
-    let snapshotFrame: CGRect
+package struct StoryMorphGeometry: Equatable {
+    package let bubble: CGRect
+    package let cornerRadius: CGFloat
+    package let contentScale: CGFloat
+    package let contentFrame: CGRect
+    package let snapshotFrame: CGRect
 
-    init(_ frame: LoomRecord) {
+    package init(_ frame: LoomRecord) {
         func rect(_ name: String) -> CGRect {
             guard let a = frame[name]?.asList, a.count == 4 else { return .zero }
             return CGRect(x: a[0].asDouble ?? 0, y: a[1].asDouble ?? 0, width: a[2].asDouble ?? 0, height: a[3].asDouble ?? 0)
@@ -222,43 +236,47 @@ private extension StoryMorphState {
     }
 }
 
-struct StoryMorphFades {
-    let config: Value
+package struct StoryMorphFades {
+    package let config: Value
 
-    struct Values: Equatable {
-        var snapshot: CGFloat
-        var chrome: CGFloat
-        var bubble: CGFloat
-        var source: CGFloat
+    package struct Values: Equatable {
+        package var snapshot: CGFloat
+        package var chrome: CGFloat
+        package var bubble: CGFloat
+        package var source: CGFloat
 
-        var motionValue: Value {
+        package init(snapshot: CGFloat, chrome: CGFloat, bubble: CGFloat, source: CGFloat) {
+            (self.snapshot, self.chrome, self.bubble, self.source) = (snapshot, chrome, bubble, source)
+        }
+
+        package var motionValue: Value {
             [.double(snapshot), .double(chrome), .double(bubble), .double(source)]
         }
 
-        static func decode(_ value: Value?) -> Values {
+        package static func decode(_ value: Value?) -> Values {
             guard let a = value?.asList, a.count == 4 else { return Values(snapshot: 0, chrome: 1, bubble: 1, source: 0) }
             return Values(snapshot: a[0].asDouble ?? 0, chrome: a[1].asDouble ?? 0, bubble: a[2].asDouble ?? 0, source: a[3].asDouble ?? 0)
         }
     }
 
-    func values(openness: CGFloat) -> Values {
-        Values.decode(storyViewerMotion("fades", config, .double(openness))["values"])
+    package func values(openness: CGFloat, motion: StoryMorphMotion) -> Values {
+        Values.decode(motion.fades(config, .double(openness))["values"])
     }
 
-    static func opening(hasSnapshot: Bool, startOpenness: CGFloat = 0, start: Values? = nil) -> StoryMorphFades {
+    package static func opening(hasSnapshot: Bool, startOpenness: CGFloat = 0, start: Values? = nil) -> StoryMorphFades {
         StoryMorphFades(config: ["opening": true, "snapshot": .bool(hasSnapshot), "start": .double(startOpenness), "initial": start?.motionValue ?? .null])
     }
 
-    static func closing(hasSnapshot: Bool, hasDestination: Bool, startOpenness: CGFloat, start: Values) -> StoryMorphFades {
+    package static func closing(hasSnapshot: Bool, hasDestination: Bool, startOpenness: CGFloat, start: Values) -> StoryMorphFades {
         StoryMorphFades(config: ["opening": false, "snapshot": .bool(hasSnapshot), "destination": .bool(hasDestination), "start": .double(startOpenness), "initial": start.motionValue])
     }
 }
 
-enum StoryMorphSampling {
-    static let step: Double = 1.0 / 120.0
-    static let maximumDuration: Double = 2.0
+package enum StoryMorphSampling {
+    package static let step: Double = 1.0 / 120.0
+    package static let maximumDuration: Double = 2.0
 
-    static func times(duration: Double) -> [Double] {
+    package static func times(duration: Double) -> [Double] {
         if duration <= 0 {
             return [0]
         }
@@ -267,22 +285,22 @@ enum StoryMorphSampling {
     }
 }
 
-struct StoryMorphSample: Equatable {
-    let time: Double
-    let geometry: StoryMorphGeometry
-    let fades: StoryMorphFades.Values
+package struct StoryMorphSample: Equatable {
+    package let time: Double
+    package let geometry: StoryMorphGeometry
+    package let fades: StoryMorphFades.Values
 }
 
-struct StoryMorphTimeline {
-    let plan: StoryMorphPlan
-    let samples: [StoryMorphSample]
-    let frames: Value
+package struct StoryMorphTimeline {
+    package let plan: StoryMorphPlan
+    package let samples: [StoryMorphSample]
+    package let frames: Value
 
-    init(plan: StoryMorphPlan, contentSize: CGSize, fades: StoryMorphFades) {
+    package init(plan: StoryMorphPlan, contentSize: CGSize, fades: StoryMorphFades, motion: StoryMorphMotion) {
         self.plan = plan
         let times = StoryMorphSampling.times(duration: plan.duration)
         let states = times.map { plan.state(at: $0).motionValue }
-        let result = storyViewerMotion("timeline", .list(states), [.double(contentSize.width), .double(contentSize.height)], fades.config)
+        let result = motion.timeline(.list(states), [.double(contentSize.width), .double(contentSize.height)], fades.config)
         frames = result["frames"] ?? .null
         samples = zip(times, frames.asList ?? []).compactMap { time, value in
             guard case let .record(frame) = value else { return nil }
@@ -290,17 +308,17 @@ struct StoryMorphTimeline {
         }
     }
 
-    var keyTimes: [NSNumber] {
+    package var keyTimes: [Double] {
         let duration = self.plan.duration
         if duration <= 0 {
             return [0]
         }
-        return self.samples.map { NSNumber(value: $0.time / duration) }
+        return self.samples.map { $0.time / duration }
     }
 }
 
-enum StoryMorphImageShape {
-    static func cornerRadius(of image: PlatformImage, displaySize: CGSize) -> CGFloat? {
+package enum StoryMorphImageShape {
+    package static func cornerRadius(of image: PlatformImage, displaySize: CGSize) -> CGFloat? {
         let side = 128
         guard displaySize.width > 0, displaySize.height > 0, let sampled = image.pixels(width: side, height: side) else {
             return nil

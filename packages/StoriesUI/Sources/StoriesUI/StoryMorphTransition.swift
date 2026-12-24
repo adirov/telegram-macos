@@ -4,6 +4,7 @@ import LoomAppKit; import FoundationUtils; import Colors
 import InputDataUI
 import LoomUI
 import LoomCore
+import StoryMorph
 
 private let storyMorphMotion = LoomHostMotion("stories.morph.motion", bundle: .module)
 
@@ -211,14 +212,14 @@ final class StoryMorphTransition {
         let hasSnapshot = source.snapshot != nil
         let sourceState = source.shape.state(openness: 0)
         let targetState = target.state(openness: 1)
-        transition.provisional = (sourceState, StoryMorphFades.opening(hasSnapshot: hasSnapshot).values(openness: 0))
+        transition.provisional = (sourceState, StoryMorphFades.opening(hasSnapshot: hasSnapshot).values(openness: 0, motion: storyViewerMotion))
         let landing = StoryMorphTransition.active.values.first { $0.phase == .closing && $0.hold?.view === source.view && !$0.isStartPending }
         transition.run(prepare: { [weak landing] in
             if let landing = landing, landing.phase == .closing, !landing.isStartPending, let landingPlan = landing.timeline?.plan {
                 let t = max(0, ProcessInfo.processInfo.systemUptime - landing.startTime)
                 let state = landingPlan.state(at: t)
                 let velocity = landingPlan.velocity(at: t)
-                let current = landing.fades.values(openness: state.openness)
+                let current = landing.fades.values(openness: state.openness, motion: storyViewerMotion)
                 landing.finish()
                 return (StoryMorphPlan(from: state, to: targetState, velocity: velocity, springs: .expand), .opening(hasSnapshot: hasSnapshot, startOpenness: state.openness, start: current))
             }
@@ -271,7 +272,7 @@ final class StoryMorphTransition {
             if let openPlan = openPlan {
                 let t = max(0, ProcessInfo.processInfo.systemUptime - openStart)
                 let state = openPlan.state(at: t)
-                return (state, openPlan.velocity(at: t), openFades.values(openness: state.openness))
+                return (state, openPlan.velocity(at: t), openFades.values(openness: state.openness, motion: storyViewerMotion))
             }
             if let provisional = provisional {
                 return (provisional.0, .zero, provisional.1)
@@ -366,7 +367,7 @@ final class StoryMorphTransition {
 
     private func begin(plan: StoryMorphPlan, fades: StoryMorphFades, generation: Int) {
         self.fades = fades
-        let timeline = StoryMorphTimeline(plan: plan, contentSize: self.contentSize, fades: fades)
+        let timeline = StoryMorphTimeline(plan: plan, contentSize: self.contentSize, fades: fades, motion: storyViewerMotion)
         self.timeline = timeline
         self.provisional = nil
         self.removeAnimations()
@@ -412,7 +413,7 @@ final class StoryMorphTransition {
             return [.double(p.x), .double(p.y)]
         }
         self.startTime = ProcessInfo.processInfo.systemUptime
-        let motion = storyViewerMotion("playback", timeline.frames, .list(timeline.keyTimes.map { .double($0.doubleValue) }),
+        let motion = storyViewerMotion("playback", timeline.frames, .list(timeline.keyTimes.map(Value.double)),
             .double(duration), .double(self.startTime), .bool(self.phase == .closing), anchor(self.bubble.layer), anchor(self.content.layer),
             .double(self.fadedView.map { StoryMorphHold.originalAlpha(of: $0) } ?? 1))
 

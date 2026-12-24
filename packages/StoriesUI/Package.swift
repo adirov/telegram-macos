@@ -9,12 +9,23 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
+let morph: [Target] = [
+    .target(name: "StoryMorph", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")]),
+    .testTarget(name: "StoryMorphTests", dependencies: [
+        "StoryMorph",
+        .product(name: "LoomCompiler", package: "Loom"),
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "PlatformServices", package: "PlatformServices"),
+    ]),
+]
+
 let package: Package
 if portableOnly {
 package = Package(
     name: "StoriesUI",
     products: [.library(name: "StoriesUI", targets: ["StoriesUI"])],
-    targets: [
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")],
+    targets: morph + [
         .target(name: "StoriesUI", path: "Sources/StoriesUI/VideoNote"),
         .testTarget(name: "StoriesUITests", dependencies: ["StoriesUI"], path: "Tests/StoriesUITests/VideoNote"),
     ]
@@ -49,13 +60,15 @@ package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: morph + [
         .target(
             name: "StoriesUI",
             dependencies: [
+                "StoryMorph",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
@@ -68,6 +81,7 @@ package = Package(
             dependencies: [
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 "StoriesUI",
+                "StoryMorph",
                 .product(name: "ChatCore", package: "ChatCore"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
