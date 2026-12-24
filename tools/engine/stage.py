@@ -16,6 +16,7 @@ REPO = HERE.parent.parent
 IOS = REPO / "submodules/telegram-ios"
 SUB = IOS / "submodules"
 SERVICES = REPO / "packages/PlatformServices"
+WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
 GENERATOR_REVISION = "52a7bbfe55^"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
@@ -35,6 +36,8 @@ SWIFT_SOURCES = {
     "TelegramCore": SUB / "TelegramCore/Sources",
     "MTProtoRustEngine": SUB / "MTProtoRustEngine/Sources/MTProtoRustEngine",
     "MTProtoRustEngineMapping": SUB / "MTProtoRustEngine/Sources/MTProtoRustEngineMapping",
+    "WalletContext": SUB / "WalletContext/Sources",
+    "WalletContextTests": SUB / "WalletContext/Tests",
 }
 
 TREES = {
@@ -53,6 +56,7 @@ FILES = {
 PARTS = (".cargo", "Sources", "Tests", "engine", "native")
 EDITED = ("Sources", "engine")
 SERVICES_PACKAGE = 'let servicesPackage = "'
+HAS_WALLET_ENGINE = "let hasWalletEngine = "
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 
 EXCLUDED = {
@@ -261,7 +265,8 @@ def patch(base, pristine=None, recorded=None):
 
 
 def manifest():
-    return read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + SERVICES.resolve().as_posix(), 1)
+    text = read(HERE / "Package.swift").replace(SERVICES_PACKAGE, SERVICES_PACKAGE + SERVICES.resolve().as_posix(), 1)
+    return text.replace(HAS_WALLET_ENGINE + "false", HAS_WALLET_ENGINE + str(WALLET_ENGINE.is_dir()).lower(), 1)
 
 
 def check_folder(output):
