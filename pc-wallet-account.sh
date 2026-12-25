@@ -4,7 +4,7 @@
 # Works only in ~/wallet-account-check, which must not exist yet. Starts nothing on GitHub.
 set -eo pipefail
 export RUSTUP_AUTO_INSTALL=0
-HASH=5302429476ef02f0f6c4eebd4856b7cb06e5754b
+HASH=dffa017ebb554470c2b9ac70b00844b959402921
 for tool in git python3 gcc objcopy pkg-config swift cargo rustup; do command -v $tool > /dev/null || { echo "missing: $tool"; exit 1; }; done
 for library in alsa zlib; do pkg-config --exists $library || { echo "missing: the $library headers"; exit 1; }; done
 for rust in 1.100.0 1.100.1; do rustup toolchain list | grep -q "^$rust-" || { echo "missing: Rust $rust"; exit 1; }; done
