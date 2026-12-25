@@ -1,5 +1,5 @@
 {
-  "total": 368,
+  "total": 369,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -96,6 +96,7 @@
     "SwiftMath",
     "TelegramCallsCore",
     "TelegramContext",
+    "TelegramCoreBackend",
     "TelegramHelpers",
     "TelegramIconsTheme",
     "TelegramLinks",
@@ -213,7 +214,7 @@
     "SwiftMath": ["SwiftMath"],
     "TelegramCallsCore": ["CCallEngine", "CallDeviceRouting", "CallEngine", "CallRules", "CallSessions", "TelegramCallsCore"],
     "TelegramContext": ["TelegramContext", "TelegramContextShare"],
-    "TelegramCoreBackend": ["TelegramEngineBackend", "TelegramScreenBackend", "TelegramWalletBackend"],
+    "TelegramCoreBackend": ["TelegramCoreBackend", "TelegramEngineBackend", "TelegramScreenBackend", "TelegramWalletBackend"],
     "TelegramHelpers": ["TelegramHelpers"],
     "TelegramIconsTheme": ["TelegramIconsTheme"],
     "TelegramLinks": ["TelegramLinks"],

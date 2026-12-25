@@ -139,9 +139,13 @@ if portableOnly {
     if String(decoding: FileManager.default.contents(atPath: engine + "/Package.swift") ?? Data(), as: UTF8.self).contains("let hasWalletEngine = true") {
         let walletDependencies = portableDependencies + ["PasscodeCore", "WalletContext"].map { .product(name: $0, package: "TelegramEngine") }
             + [.product(name: "TelegramUtils", package: "TelegramUtils")]
-        package.products.append(.library(name: "TelegramWalletBackend", targets: ["TelegramWalletBackend"]))
+        package.products += ["TelegramCoreBackend", "TelegramWalletBackend"].map { .library(name: $0, targets: [$0]) }
+        package.dependencies += [.package(name: "DocumentXPC", path: "../DocumentXPC"), .package(name: "LocalAgent", path: "../../tools/agent-harness/Packages/LocalAgent")]
         package.targets += [
+            .target(name: "TelegramCoreBackend", dependencies: ["TelegramEngineBackend", "TelegramScreenBackend", "TelegramWalletBackend"]
+                + ["DocumentXPC", "LocalAgent", "LoomTelegram", "TelegramContext"].map { .product(name: $0, package: $0) } + portableDependencies),
             .target(name: "TelegramWalletBackend", dependencies: ["TelegramEngineBackend"] + walletDependencies),
+            .testTarget(name: "TelegramCoreBackendTests", dependencies: ["TelegramCoreBackend", .product(name: "LocalAgent", package: "LocalAgent"), .product(name: "LoomCore", package: "Loom")]),
             .testTarget(name: "TelegramWalletBackendTests", dependencies: ["TelegramWalletBackend", .product(name: "EncryptionProvider", package: "TelegramEngine")] + walletDependencies),
         ]
     }
