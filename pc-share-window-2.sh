@@ -14,7 +14,7 @@ lap() { echo "== $1: exit ${2:-0} at $SECONDS s" | tee -a "$W/summary.txt"; }
 git clone -q --filter=blob:none --single-branch --branch adirov/share-window-2 https://github.com/adirov/telegram-macos.git repo
 cd repo
 [ "$(git rev-parse HEAD)" = "$HASH" ] || { echo "wrong commit $(git rev-parse HEAD)"; exit 1; }
-git -c url.https://github.com/.insteadOf=git@github.com: submodule update -q --init -- packages/Loom
+git -c url.https://github.com/.insteadOf=git@github.com: submodule update -q --init -- packages/Loom third-party/widget-sandbox third-party/twidget
 [ "$(git -C packages/Loom rev-parse HEAD)" = "$LOOM" ] || { echo "wrong Loom $(git -C packages/Loom rev-parse HEAD)"; exit 1; }
 git clone -q --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
 git -C submodules/telegram-ios checkout -q d97259c9d03100d284a1a1fe1da3428795872cfc
