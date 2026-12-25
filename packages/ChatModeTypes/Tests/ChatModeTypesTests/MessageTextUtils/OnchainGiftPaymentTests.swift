@@ -1,12 +1,7 @@
 import XCTest
-@testable import StarsRules
+@testable import ChatModeTypes
 
-final class StarGiftOnchainOfferTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        EnglishCatalog.install()
-    }
-
+final class OnchainGiftPaymentTests: XCTestCase {
     func testRequestErrorsMatchTheWalletOfferFailureRoutes() {
         XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "WALLET_REQUIRED"), .walletSetup)
         XCTAssertEqual(StarGiftOnchainOfferRequestFailure(code: 400, description: "OFFER_ALREADY_ACTIVE"), .message(L.starGift.onchainOfferErrorAlreadyActive))

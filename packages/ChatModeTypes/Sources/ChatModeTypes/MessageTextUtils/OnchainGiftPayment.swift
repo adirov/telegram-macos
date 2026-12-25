@@ -1,4 +1,6 @@
 import Foundation
+import TelegramCore
+import TelegramUtils
 
 public enum StarGiftOnchainOfferRequestFailure: Equatable {
     case walletSetup
@@ -32,4 +34,31 @@ public enum StarGiftOnchainOfferRequestFailure: Equatable {
 public func starGiftOnchainPlatformFee(_ grossAmount: Int64, basisPoints: Int32) -> Int64 {
     let rate = Int64(min(10_000, max(0, basisPoints)))
     return grossAmount / 10_000 * rate + grossAmount % 10_000 * rate / 10_000
+}
+
+public func tonWalletWithdrawalPasswordError(_ error: WithdrawTonRevenueToWalletError) -> String {
+    switch error {
+    case .invalidPassword: return "wrong"
+    case .twoStepAuthMissing: return L.star.listScreenTwoStepVerificationRequired
+    case let .twoStepAuthTooFresh(seconds): return L.star.listScreenPasswordChangedRecently(timeIntervalString(Int(seconds)))
+    case let .authSessionTooFresh(seconds): return L.star.listScreenSignedInRecently(timeIntervalString(Int(seconds)))
+    case .temporaryPasswordRejected: return L.star.listScreenAuthorizationExpired
+    case .walletCreating: return L.star.listScreenWalletCreating
+    case .walletUnavailable: return L.account.viewControllerWalletUnavailable
+    case .amountTooSmall: return L.star.listScreenBelowWithdrawalMinimum
+    case .amountTooLarge: return L.star.listScreenAboveWithdrawalLimit
+    case .limitExceeded: return L.login.floodWait
+    case .unavailable, .outcomeUnknown, .generic: return ""
+    }
+}
+
+public struct StarGiftOnchainOfferFundingForm {
+    public let close: () -> Void
+    public let reopen: () -> Void
+    public let isCurrent: () -> Bool
+    public let finishPreparation: () -> Void
+
+    public init(close: @escaping () -> Void, reopen: @escaping () -> Void, isCurrent: @escaping () -> Bool, finishPreparation: @escaping () -> Void) {
+        (self.close, self.reopen, self.isCurrent, self.finishPreparation) = (close, reopen, isCurrent, finishPreparation)
+    }
 }
