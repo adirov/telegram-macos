@@ -1,0 +1,8 @@
+PACKAGE=packages/LoomTelegram
+TESTS=packages/LoomTelegram/Tests/LoomTelegramUITests
+SUBMODULES=packages/Loom
+CLASSES=Reveal\ SelectorRow
+LOOM=adirov/Loom@a24d8876099e381e454c4928b96d9e8f3368ec45
+ALSO_WITHOUT_SCREEN=1
+CAPTURE=1
+CHECK_DESKTOP=''

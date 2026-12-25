@@ -96,3 +96,7 @@ let package = Package(
         uiTests,
     ]
 )
+
+package.dependencies.append(.package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"))
+package.targets.removeAll { $0.type == .test }
+package.targets.append(.testTarget(name: "ScreenTrialTests", dependencies: ["LoomTelegram", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTools", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop")], path: "Real", swiftSettings: [.define("LOOM_PORTABLE")]))
