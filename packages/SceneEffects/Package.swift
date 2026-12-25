@@ -60,7 +60,7 @@ let package = Package(
                 .plugin(name: "LoomScreensPlugin", package: "LoomTelegram"),
             ]),
         .target(name: "InteractiveDiamond", dependencies: ["SceneSimulation", "SceneEffectsCore", .product(name: "LoomUI", package: "Loom")]
-            + ["InputDataUI", "MetalEngine", "PlatformServices", "SharedCore", "TelegramTheme"].map { .product(name: $0, package: $0) }),
+            + ["InputDataUI", "PlatformServices", "SharedCore", "TelegramTheme"].map { .product(name: $0, package: $0) }),
         .testTarget(
             name: "SceneEffectsTests",
             dependencies: ["SceneEffects",
@@ -75,9 +75,7 @@ let package = Package(
 )
 
 if portableOnly && hasEngine {
-    package.products.removeAll { $0.name == "InteractiveDiamond" }
     package.dependencies.removeAll { ["PlatformMac", "MetalEngine", "LoomAppKit"].contains($0.name ?? "") }
-    package.targets.removeAll { $0.name == "InteractiveDiamond" }
     package.targets.first { $0.name == "SceneEffects" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
 } else if portableOnly {
     package.products = []
