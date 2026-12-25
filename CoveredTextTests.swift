@@ -1,11 +1,8 @@
-import CLoomHost
-import CoreGraphics
-import Foundation
-import LoomCompiler
-import LoomCore
-import XCTest
 @testable import LoomDesktop
-@testable import LoomUI
+@testable import LoomRenderer
+import CLoomHost
+import LoomCompiler
+import XCTest
 
 final class CoveredTextTests: XCTestCase {
     func testATextUnderATapAreaKeepsItsLinkAndItsSpoiler() throws {
