@@ -3,8 +3,8 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("BusinessUI", "../BusinessUI"), ("CallsUI", "../CallsUI"), ("ChatCore", "../ChatCore"), ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("DataUsageUI", "../DataUsageUI"),
-    ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("GroupCallScreenUI", "../GroupCallScreenUI"), ("HiddenChats", "../HiddenChats"), ("InlineStickerLayer", "../InlineStickerLayer"), ("InputDataUI", "../InputDataUI"), ("InputTextView", "../InputTextView"), ("PollResultsUI", "../PollResultsUI"),
+    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("BusinessUI", "../BusinessUI"), ("CallsUI", "../CallsUI"), ("ChatCore", "../ChatCore"), ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatInputPanel", "../ChatInputPanel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("ChatUI", "../ChatUI"), ("DataUsageUI", "../DataUsageUI"),
+    ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("FeatureScreensUI", "../FeatureScreensUI"), ("GroupCallScreenUI", "../GroupCallScreenUI"), ("HiddenChats", "../HiddenChats"), ("InlineStickerLayer", "../InlineStickerLayer"), ("InputDataUI", "../InputDataUI"), ("InputTextView", "../InputTextView"), ("PollResultsUI", "../PollResultsUI"),
     ("LoomTelegram", "../LoomTelegram"), ("LoomTelegramAPI", "../LoomTelegramAPI"), ("MediaRecorder", "../MediaRecorder"), ("NewsUI", "../NewsUI"), ("PeerMediaUI", "../PeerMediaUI"), ("PeerModerationUI", "../PeerModerationUI"), ("PlatformServices", "../PlatformServices"),
     ("PremiumUI", "../PremiumUI"), ("PreviewSenderUI", "../PreviewSenderUI"), ("QrStudioUI", "../QrStudioUI"), ("SceneEffects", "../SceneEffects"), ("SharedCore", "../SharedCore"), ("StarsUI", "../StarsUI"), ("StatisticsUI", "../StatisticsUI"), ("TelegramCallsCore", "../TelegramCallsCore"), ("TelegramContext", "../TelegramContext"), ("TelegramHelpers", "../TelegramHelpers"), ("TelegramMedia", "../TelegramMedia"), ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
@@ -24,6 +24,7 @@ let package = Package(
         .testTarget(name: "AppWiringTests", dependencies: [
             "AppWiring",
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+            .product(name: "FeatureScreensUI", package: "FeatureScreensUI"),
             .product(name: "GroupCallScreenUI", package: "GroupCallScreenUI"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomCore", package: "Loom"),

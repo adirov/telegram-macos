@@ -1,6 +1,7 @@
 import ChatCore
 import EntertainmentUI
 import FeatureNavigation
+import FeatureScreensUI
 import Foundation
 import InputDataUI
 import MediaRecorder
@@ -25,6 +26,7 @@ public enum AppHooks {
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         PollResultsHooks.install(pollResultsHooks())
+        ShareUIHooks.install(shareHooks())
         VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         var stars = StarsHooks()
         stars.premiumValueIsBusiness = { $0.isBusiness }
