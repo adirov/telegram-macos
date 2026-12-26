@@ -147,6 +147,10 @@ fn finish(mut state: State, rest: &[u8], length: u64) -> State {
     state
 }
 
+pub fn hash(message: &[u8]) -> Digest {
+    digest(&finish(START, message, message.len() as u64))
+}
+
 pub struct Mac {
     inner: State,
     outer: State,
@@ -156,7 +160,7 @@ impl Mac {
     pub fn new(key: &[u8]) -> Self {
         let mut block = [0; BLOCK];
         if key.len() > BLOCK {
-            block[..DIGEST].copy_from_slice(&digest(&finish(START, key, key.len() as u64)));
+            block[..DIGEST].copy_from_slice(&hash(key));
         } else {
             block[..key.len()].copy_from_slice(key);
         }
@@ -216,5 +220,50 @@ impl Drop for Mac {
     fn drop(&mut self) {
         wipe(&mut self.inner);
         wipe(&mut self.outer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LANES, Mac, START, compress_all, digest, finish, hash};
+    use crate::seal::hexadecimal;
+    use std::array::from_fn;
+
+    #[test]
+    fn messages_of_the_standard() {
+        for (message, expected) in [
+            ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            (
+                "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            ),
+        ] {
+            assert_eq!(hexadecimal(&hash(message.as_bytes())), expected);
+        }
+    }
+
+    #[test]
+    fn authentication_codes_of_the_standard() {
+        let message = b"what do ya want for nothing?";
+        let expected = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+        assert_eq!(hexadecimal(&Mac::new(b"Jefe").authenticate(message)), expected);
+        let expected = "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54";
+        let message = b"Test Using Larger Than Block-Size Key - Hash Key First";
+        assert_eq!(hexadecimal(&Mac::new(&[0xaa; 131]).authenticate(message)), expected);
+    }
+
+    #[test]
+    fn lanes_of_any_length_equal_single_messages() {
+        let bytes: Vec<u8> = (0..64 * 40).map(|index| (index * 7 + index / 61) as u8).collect();
+        for round in 0..60 {
+            let messages: [&[u8]; LANES] = from_fn(|lane| &bytes[lane..][..(round * (lane * 37 + 11)) % 2_400]);
+            let mut states = [START; LANES];
+            compress_all(&mut states, messages);
+            for (state, message) in states.iter().zip(messages) {
+                let rest = message.as_chunks::<64>().1;
+                assert_eq!(digest(&finish(*state, rest, message.len() as u64)), hash(message));
+            }
+        }
     }
 }

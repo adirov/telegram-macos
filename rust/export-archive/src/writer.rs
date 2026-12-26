@@ -8,7 +8,6 @@ use crate::scan::Item;
 use crate::seal::{EXPORT_ID, FILE_ID, Keys, NONCE, SALT, hexadecimal};
 use crate::sha256::LANES;
 use std::collections::{HashSet, VecDeque};
-use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -47,7 +46,7 @@ struct Writer<'a> {
 }
 
 struct Pending {
-    length: u64,
+    length: Option<u64>,
     completed: Option<Arc<Path>>,
     result: Option<Result<u64, Error>>,
 }
@@ -173,7 +172,7 @@ impl Writer<'_> {
                 nonce,
                 target,
             });
-            let reported = if matches!(source, Source::File { .. }) { length } else { 0 };
+            let reported = matches!(source, Source::File { .. }).then_some(length);
             let completed = completed.clone().filter(|_| is_last);
             self.pending.push_back(Pending { length: reported, completed, result: None });
             while self.pending.len() >= self.most_pending {
@@ -211,9 +210,11 @@ impl Writer<'_> {
         };
         self.settled += 1;
         self.count_written(result?)?;
-        self.report(length);
+        if let Some(length) = length {
+            self.report(length);
+        }
         if let Some(path) = completed.filter(|_| self.export.settings.removes_source_files) {
-            let _ = fs::remove_file(path);
+            let _ = files::remove(&path);
         }
         Ok(())
     }

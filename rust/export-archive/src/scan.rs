@@ -1,6 +1,5 @@
 use crate::error::Error;
 use crate::files::{self, Kind, NOT_FOUND};
-use std::fs;
 use std::path::Path;
 
 pub struct Item {
@@ -18,12 +17,9 @@ pub fn scan(folder: &Path) -> Result<Vec<Item>, Error> {
 }
 
 fn walk(folder: &Path, prefix: &str, items: &mut Vec<Item>) -> Result<(), Error> {
-    let failed = |error| Error::io("list", folder, &error);
-    let mut names = Vec::new();
-    for entry in fs::read_dir(folder).map_err(failed)? {
-        let name = entry.map_err(failed)?.file_name();
-        names.push(name.into_string().map_err(|name| Error::code("stat", &folder.join(name), NOT_FOUND))?);
-    }
+    let names = files::names(folder).map_err(|error| Error::io("list", folder, &error))?;
+    let names: Result<Vec<String>, _> = names.into_iter().collect();
+    let mut names = names.map_err(|path| Error::code("stat", &path, NOT_FOUND))?;
     names.sort_unstable();
     for name in names {
         let path = folder.join(&name);

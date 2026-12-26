@@ -1,10 +1,10 @@
 use crate::error::Error;
-use crate::files::{self, EXISTS};
+use crate::files::{self, EXISTS, Kind};
 use crate::scan::scan;
 use crate::seal::{EXPORT_ID, Keys, OVERHEAD, SALT};
 use crate::temporary::{Pattern, Random, Temporary};
 use crate::writer::Export;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -101,8 +101,7 @@ pub fn write_noting(
         return Err(Error::InvalidPassword);
     }
     let items = scan(folder)?;
-    let found = fs::metadata(destination).map_err(|error| Error::io("open", destination, &error))?;
-    if !found.is_dir() {
+    if files::target_info(destination, "open")?.kind != Kind::Folder {
         return Err(Error::NotAFolder(destination.into()));
     }
     remove_leftover_partials(destination, SystemTime::now(), &mut |bytes| host.fill_random(bytes));

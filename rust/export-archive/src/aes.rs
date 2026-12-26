@@ -326,3 +326,50 @@ where
         t59 ^ t63,
     ];
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Aes256, BLOCKS, GROUP};
+    use crate::seal::hexadecimal;
+    use std::array::from_fn;
+
+    fn bytes<const COUNT: usize>(digits: &str) -> [u8; COUNT] {
+        from_fn(|place| u8::from_str_radix(&digits[place * 2..][..2], 16).expect("a digit"))
+    }
+
+    #[test]
+    fn blocks_of_the_standards() {
+        for (key, block, expected) in [
+            (
+                "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+                "00112233445566778899aabbccddeeff",
+                "8ea2b7ca516745bfeafc49904b496089",
+            ),
+            (
+                "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+                "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+                "0bdf7df1591716335e9a8b15c860c502",
+            ),
+        ] {
+            let counter = u64::from_be_bytes(bytes(&block[16..]));
+            let mut stream = [0; GROUP / 4];
+            Aes256::new(&bytes(key)).fill(bytes(block), counter / BLOCKS as u64, &mut stream);
+            let words = &stream[(counter % BLOCKS as u64) as usize * 4..][..4];
+            assert_eq!(hexadecimal(&words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>()), expected);
+        }
+    }
+
+    #[test]
+    fn pieces_equal_the_whole() {
+        let cipher = Aes256::new(&from_fn(|byte| byte as u8));
+        let mut whole = vec![0x55; GROUP * 3 + 77];
+        cipher.apply([1; 8], 0, &mut whole);
+        for start in [0, 1, 15, 16, 17, GROUP - 1, GROUP, GROUP + 1, GROUP * 3] {
+            for end in [start, start + 1, start + 40, whole.len()] {
+                let mut part = vec![0x55; end - start];
+                cipher.apply([1; 8], start as u64, &mut part);
+                assert_eq!(part, whole[start..end]);
+            }
+        }
+    }
+}

@@ -1,7 +1,7 @@
 use crate::error::Error;
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub use system::{DENIED, DISK_FULL, EXISTS, NOT_A_FOLDER, NOT_FOUND, code, is_valid_name};
@@ -37,8 +37,18 @@ impl Info {
 }
 
 pub fn info(path: &Path, operation: &'static str) -> Result<Info, Error> {
-    let data = fs::symlink_metadata(path).map_err(|error| Error::io(operation, path, &error))?;
+    let data = fs::symlink_metadata(system::native(path)).map_err(|error| Error::io(operation, path, &error))?;
     Ok(Info::new(&data))
+}
+
+pub fn target_info(path: &Path, operation: &'static str) -> Result<Info, Error> {
+    let data = fs::metadata(system::native(path)).map_err(|error| Error::io(operation, path, &error))?;
+    Ok(Info::new(&data))
+}
+
+pub fn names(folder: &Path) -> io::Result<Vec<Result<String, PathBuf>>> {
+    let entries = fs::read_dir(system::native(folder))?;
+    entries.map(|entry| Ok(entry?.file_name().into_string().map_err(|name| folder.join(name)))).collect()
 }
 
 pub fn is_folder(path: &Path) -> bool {
@@ -48,7 +58,7 @@ pub fn is_folder(path: &Path) -> bool {
 pub fn make_folder(path: &Path, is_private: bool) -> io::Result<()> {
     let mut builder = DirBuilder::new();
     system::set_folder_mode(&mut builder, is_private);
-    builder.create(path)
+    builder.create(system::native(path))
 }
 
 pub fn make_private_folders(path: &Path) -> io::Result<()> {
@@ -62,7 +72,7 @@ pub use system::restrict_to_owner;
 pub fn open(path: &Path) -> Result<File, Error> {
     let mut options = OpenOptions::new();
     system::keep_links(options.read(true));
-    options.open(path).map_err(|error| Error::io("open", path, &error))
+    options.open(system::native(path)).map_err(|error| Error::io("open", path, &error))
 }
 
 pub fn regular_size(file: &File, path: &Path) -> Result<u64, Error> {
@@ -77,11 +87,15 @@ pub fn regular_size(file: &File, path: &Path) -> Result<u64, Error> {
 pub fn create(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     system::set_new_file(options.write(true).create_new(true));
-    options.open(path)
+    options.open(system::native(path))
+}
+
+pub fn remove(path: &Path) -> io::Result<()> {
+    fs::remove_file(system::native(path))
 }
 
 pub fn remove_folder(path: &Path) -> bool {
-    system::retrying_busy(|| fs::remove_dir_all(path)).is_ok()
+    system::retrying_busy(|| fs::remove_dir_all(system::native(path))).is_ok()
 }
 
 pub use system::rename_to_a_new_name;
@@ -90,16 +104,16 @@ pub struct Lock(Option<File>);
 
 impl Lock {
     pub fn create(path: &Path) -> Result<Self, Error> {
-        let locked = system::create_locked(path).map_err(|error| Error::io("create", path, &error))?;
+        let locked = system::create_locked(&system::native(path)).map_err(|error| Error::io("create", path, &error))?;
         Ok(Self(Some(locked)))
     }
 
     pub fn is_free(path: &Path) -> bool {
-        system::is_unlocked(path)
+        system::is_unlocked(&system::native(path))
     }
 
     pub fn remove_file(&mut self, path: &Path) -> Result<(), Error> {
-        fs::remove_file(path).map_err(|error| Error::io("unlink", path, &error))?;
+        remove(path).map_err(|error| Error::io("unlink", path, &error))?;
         self.0 = None;
         Ok(())
     }
@@ -123,7 +137,7 @@ impl Owner {
         let path = folder.join(unused_name);
         let owner = create(&path).and_then(|file| file.metadata()).map(|data| system::owner(&data));
         if owner.is_ok() {
-            let _ = fs::remove_file(&path);
+            let _ = remove(&path);
         }
         Self(owner.ok())
     }
@@ -135,6 +149,7 @@ impl Owner {
 
 #[cfg(unix)]
 mod system {
+    use std::borrow::Cow;
     use std::fs::{self, DirBuilder, File, Metadata, OpenOptions, Permissions, TryLockError};
     use std::io;
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -154,6 +169,10 @@ mod system {
     pub const DISK_FULL: [i32; 2] = [28, if IS_LINUX { 122 } else { 69 }];
     pub const DENIED: [i32; 3] = [1, 13, 30];
     const OTHER: i32 = 5;
+
+    pub fn native(path: &Path) -> Cow<'_, Path> {
+        path.into()
+    }
 
     pub fn code(error: &io::Error) -> i32 {
         error.raw_os_error().unwrap_or(match error.kind() {
@@ -221,10 +240,12 @@ mod system {
 
 #[cfg(windows)]
 mod system {
+    use std::borrow::Cow;
+    use std::ffi::OsString;
     use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
     use std::io;
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    use std::path::Path;
+    use std::path::{Component, Path, PathBuf, Prefix};
     use std::time::Duration;
 
     const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
@@ -242,6 +263,23 @@ mod system {
     pub const DENIED: [i32; 3] = [1, 13, 30];
     const BUSY: i32 = 16;
     const OTHER: i32 = 5;
+
+    pub fn native(path: &Path) -> Cow<'_, Path> {
+        let full = std::path::absolute(path).unwrap_or_else(|_| path.into());
+        let mut parts = full.components();
+        let Some(Component::Prefix(prefix)) = parts.next() else { return full.into() };
+        let mut start = OsString::from(r"\\?\");
+        match prefix.kind() {
+            Prefix::Disk(_) => start.push(prefix.as_os_str()),
+            Prefix::UNC(server, share) => {
+                for part in ["UNC".as_ref(), r"\".as_ref(), server, r"\".as_ref(), share] {
+                    start.push(part);
+                }
+            }
+            _ => return full.into(),
+        }
+        PathBuf::from(start).join(parts.as_path()).into()
+    }
 
     pub fn code(error: &io::Error) -> i32 {
         match error.raw_os_error() {
@@ -307,17 +345,32 @@ mod system {
     }
 
     pub fn rename_to_a_new_name(from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (native(from), native(to));
         let mut attempts = 0..RETRIES;
         loop {
-            if fs::symlink_metadata(to).is_ok() {
+            if fs::symlink_metadata(&to).is_ok() {
                 return Err(io::Error::from_raw_os_error(183));
             }
-            match fs::rename(from, to) {
+            match fs::rename(&from, &to) {
                 Err(error) if [BUSY, 13].contains(&code(&error)) && attempts.next().is_some() => {
                     std::thread::sleep(RETRY_DELAY);
                 }
                 result => return result,
             }
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::system::native;
+    use std::path::Path;
+
+    #[test]
+    fn paths_go_past_the_classic_limit() {
+        let native = |path: &str| native(Path::new(path)).to_str().map(String::from);
+        assert_eq!(native("C:/Users/Alice/./a//b/../Чат").as_deref(), Some(r"\\?\C:\Users\Alice\a\Чат"));
+        assert_eq!(native("//server/share/a.txt").as_deref(), Some(r"\\?\UNC\server\share\a.txt"));
+        assert_eq!(native(r"\\?\D:\a").as_deref(), Some(r"\\?\D:\a"));
     }
 }

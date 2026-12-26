@@ -1,7 +1,6 @@
 use crate::error::Error;
 use crate::files::{self, Info, Kind, Lock, Owner};
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -83,8 +82,7 @@ impl Pattern {
         random: &mut Random,
         mut before_remove: impl FnMut(&Path, &mut Random),
     ) -> Vec<String> {
-        let Ok(entries) = fs::read_dir(root) else { return Vec::new() };
-        let names = entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok());
+        let names = files::names(root).unwrap_or_default().into_iter().flatten();
         let mut names: Vec<String> = names.filter(|name| self.matches(name)).collect();
         names.retain(|name| self.remove_if_stale(&root.join(name), now, random, &mut before_remove));
         names
@@ -111,7 +109,7 @@ impl Pattern {
             return false;
         }
         if info.kind == Kind::File {
-            return fs::remove_file(path).is_ok();
+            return files::remove(path).is_ok();
         }
         before_remove(path, random);
         files::remove_folder(path)
