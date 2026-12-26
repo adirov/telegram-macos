@@ -109,7 +109,7 @@ fn main() {
             for (kind, case) in unpacked(&fs::read(input).unwrap()) {
                 let answer = answers::answer(kind, case);
                 match mode {
-                    "hash" => output.extend(answers::hash(&answer).to_le_bytes()),
+                    "hash" => output.extend(corpus::hash(&answer).to_le_bytes()),
                     _ => pack(&mut output, &answer),
                 }
             }

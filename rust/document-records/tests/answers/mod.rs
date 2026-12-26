@@ -338,7 +338,3 @@ pub fn answer(kind: u8, input: &[u8]) -> Vec<u8> {
     }
     dump.bytes
 }
-
-pub fn hash(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xCBF2_9CE4_8422_2325, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01B3))
-}
