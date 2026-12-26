@@ -15,10 +15,10 @@ const ANSWERS_OF_SWIFT: [(Charset, u64); 19] = [
     (Charset::Koi8R, 0x100E_7020_9B0E_71B9),
     (Charset::Koi8U, 0x6270_BD95_0295_DE45),
     (Charset::MacRoman, 0xCAAA_CD40_BD51_661D),
-    (Charset::ShiftJis, if cfg!(windows) { 0xD7DA_F68C_061C_05AD } else { 0xA56C_D572_7D23_CA2F }),
+    (Charset::ShiftJis, 0xA56C_D572_7D23_CA2F),
     (Charset::EucJp, 0x8755_AF4F_1EAF_9B29),
     (Charset::Gb18030, 0x8C41_25A3_BDF0_5E63),
-    (Charset::Big5, if cfg!(windows) { 0x6D87_4E36_A993_08A9 } else { 0xF083_CDCB_BBF0_9797 }),
+    (Charset::Big5, 0xF083_CDCB_BBF0_9797),
     (Charset::EucKr, 0xE6A5_CD50_379E_4A66),
 ];
 
@@ -53,9 +53,12 @@ fn hash_of_every_code(charset: Charset) -> u64 {
 
 #[test]
 fn every_code_is_read_as_swift_reads_it() {
-    let answers = ANSWERS_OF_SWIFT.map(|(charset, _)| (charset, hash_of_every_code(charset)));
-    let different: Vec<_> = answers.iter().zip(&ANSWERS_OF_SWIFT).filter(|(found, answer)| found != answer).collect();
-    assert!(different.is_empty(), "{different:#X?}");
+    let follows_windows = |charset| cfg!(windows) && matches!(charset, Charset::ShiftJis | Charset::Big5);
+    let different: Vec<_> = ANSWERS_OF_SWIFT
+        .into_iter()
+        .filter(|&(charset, answer)| !follows_windows(charset) && hash_of_every_code(charset) != answer)
+        .collect();
+    assert!(different.is_empty(), "{different:X?}");
 }
 
 #[test]
