@@ -114,7 +114,11 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let muted = plan["muted"] == .bool(true)
     let direct: [String: (() -> Void)?] = [
         "manage": { arguments.getController?()?.update(with: .Edit) },
-        "setAccountPhoto": { _ = arguments.getController?()?.page?.handle("setAccountPhoto") },
+        "setAccountPhoto": {
+            guard let page = arguments.getController?()?.page, let media = AppActions.perform(.peerInfoProfilePhoto, context) else { return }
+            _ = page.hostObject("page") { media }
+            page.handle("setAccountPhoto")
+        },
         "addStory": {
             AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, channel == nil ? nil : peerId))
         },

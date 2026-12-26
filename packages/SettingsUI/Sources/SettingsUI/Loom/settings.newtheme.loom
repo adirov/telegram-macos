@@ -1,4 +1,5 @@
 title "NewTheme.Title"
+meta host = "SettingsUI.NewThemePage"
 meta presentation = "modal"
 meta button = "NewTheme.Create"
 meta buttonState = "button"

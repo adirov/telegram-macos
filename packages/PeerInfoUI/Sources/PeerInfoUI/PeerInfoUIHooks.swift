@@ -49,6 +49,10 @@ public protocol PeerInfoStoryMediaController: PeerMediaMyStoriesPage {
     func setPeerInfoProfileTheme(_ colors: PeerInfoStoryMediaColors?)
 }
 
+public extension AppAction where Input == Void, Output == AnyObject {
+    static var peerInfoProfilePhoto: Self { .init("peerInfo.profilePhoto") }
+}
+
 public protocol PeerInfoGiftAlbums: AnyObject {
     func setAlbum(_ id: Int32)
     func setProfileColors(_ card: LoomColor?, _ text: LoomColor?)

@@ -14,8 +14,9 @@ import LoomCore
 import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
+import TelegramEngineBackend
 
-public final class AppearanceAssets: LoomBoundLibrary {
+public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
     private let id: String
     private var visibleDockIcons: Set<String>?
 
@@ -44,25 +45,33 @@ public final class AppearanceAssets: LoomBoundLibrary {
         }
     }
 
-    public static func observe(_ call: LoomCall, data: Signal<(ThemePaletteSettings, AutoNightThemePreferences, TelegramApplicationIcons, DockSettings), NoError>, emit: @escaping (Value) -> Void) -> () -> Void {
-        let assets: AppearanceAssets? = call.ownerScreen?.hostObject("theme.assets")
-        return assets?.subscribe(data, emit: emit) ?? {}
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .themeCatalog else { return nil }
+        let data = combineLatest(themeUnmodifiedSettings(accountManager: accountManager), autoNightSettings(accountManager: accountManager),
+                                 context.engine.resources.applicationIcons(), dockSettings(accountManager: accountManager))
+        return subscribe(data) { emit(LoomAppDataUpdate($0)) }
     }
 
-    public static func perform(_ call: LoomCall, command: LoomThemeCommand) {
-        guard let assets: AppearanceAssets = call.ownerScreen?.hostObject("theme.assets") else { return call.reply() }
-        switch command {
-        case let .pick(id, confirmed): assets.pickTheme(id, confirmed: confirmed, call: call)
-        case let .accent(id): assets.selectAccent(id, call: call)
-        case let .edit(id):
-            guard let cloud = assets.clouds[id] else { return call.reply() }
-            openEditTheme(context: assets.context, theme: cloud, call: call)
-        case let .remove(id):
-            if let cloud = assets.clouds[id] { assets.removeTheme(cloud) }
-        case let .dark(confirmed): assets.toggleDark(confirmed, call: call)
-        case let .dockIcon(id): assets.selectDockIcon(id)
-        case .reset: assets.resetTheme()
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .removeTheme(id): clouds[id].map(removeTheme)
+        case let .toggleDark(confirmed): toggleDark(confirmed, call: call)
+        case let .dockIcon(id): selectDockIcon(id)
+        case .resetTheme: resetTheme()
+        default: return false
         }
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch write.fields {
+        case let .pickTheme(id, confirmed): pickTheme(id, confirmed: confirmed, call: call)
+        case let .selectAccent(id): selectAccent(id, call: call)
+        case let .editTheme(id):
+            if let cloud = clouds[id] { openEditTheme(context: context, theme: cloud, call: call) } else { call.reply() }
+        default: return false
+        }
+        return true
     }
 
     private static func argb(_ value: UInt32) -> Value { .int(Int(value)) }

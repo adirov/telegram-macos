@@ -10,10 +10,11 @@ import SwiftSignalKit
 import Foundation; import PlatformServices
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-public final class ProfileMedia: LoomBoundLibrary {
+public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
     public convenience init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
         self.init(context: context)
@@ -25,47 +26,51 @@ public final class ProfileMedia: LoomBoundLibrary {
         if LoomSkinHost.token("accountInfoLayout", screen: "settings.editAccountInfo") == 1 { attachAccountPicker(context, screen: screen, images: picked) }
     }
 
-    public static func observe(_ call: LoomCall, data: Signal<(TelegramUser?, CachedUserData?, EnginePeer?), NoError>, update: @escaping (Value) -> Void) -> () -> Void {
-        guard let media: ProfileMedia = call.ownerScreen?.hostObject("profile.media") else { return {} }
-        let disposable = media.observe(data).start(next: update)
-        return { disposable.dispose() }
-    }
-
-    public static func birthday(_ call: LoomCall, seconds: Int?) -> (Bool, TelegramBirthday?) {
-        guard let media: ProfileMedia = call.ownerScreen?.hostObject("profile.media"),
-              let (_, canPresent) = media.presentation(call), canPresent() else { return (false, nil) }
-        return (true, seconds.map { Date(timeIntervalSince1970: TimeInterval($0)).birthday })
-    }
-
-    public static func perform(_ call: LoomCall, command: LoomProfileCommand) {
-        guard let screen = call.ownerScreen else { return }
-        if case .pickAvatar = command, screen.screenId == "peerinfo.root", let context = screen.account as? any AccountContextProtocol {
-            _ = screen.hostObject("profile.media") { ProfileMedia(context: context) }
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .profile else { return nil }
+        typealias Item = TelegramEngine.EngineData.Item.Peer
+        let data = context.engine.data, id = context.peerId
+        let channel = data.subscribe(Item.PersonalChannel(id: id)) |> mapToSignal { value -> Signal<EnginePeer?, NoError> in
+            guard case let .known(channel?) = value else { return .single(nil) }
+            return data.subscribe(Item.Peer(id: channel.peerId))
         }
-        let media: ProfileMedia? = screen.hostObject("profile.media")
-        media?.perform(command, call: call)
+        let profile = combineLatest(data.subscribe(Item.Peer(id: id), Item.CachedData(id: id)), channel) |> map { user, channel in
+            (user.0?._asPeer() as? TelegramUser, user.1 as? CachedUserData, channel)
+        }
+        return observe(profile).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
 
-    private func perform(_ command: LoomProfileCommand, call: LoomCall) {
-        switch command {
-        case .dispose:
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setBirthday(seconds) = write.fields else { return false }
+        guard let (_, canPresent) = presentation(call), canPresent() else {
+            call.fail("cancelled")
+            return true
+        }
+        let birthday = seconds.map { Date(timeIntervalSince1970: TimeInterval($0)).birthday }
+        call.complete(context.engine.accountData.updateBirthday(birthday: birthday), error: { $0 == .flood ? "flood" : "failed" })
+        return true
+    }
+
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case .disposeAvatar:
             acquisition.dispose()
             photoAction.dispose()
-        case let .active(active): acquisition.setActive(active)
+        case let .setAvatarActive(active): acquisition.setActive(active)
         case .cancelAvatar: cancelPhoto()
-        case let .limit(about, length):
-            AppActions.perform(.featureShowPremiumLimit, context, (about ? .about(length) : .caption(length), nil))
+        case let .profileLimit(kind, length):
+            AppActions.perform(.featureShowPremiumLimit, context, (kind == "about" ? .about(length) : .caption(length), nil))
         case let .pickAvatar(kind, title):
-            guard let (window, canPresent) = presentation(call), canPresent() else { return }
-            pickPhoto(kind: kind, videoTitle: title, window: window, canPresent: canPresent)
-        case .colors:
-            guard let (_, canPresent) = presentation(call), canPresent(), let peer else { return }
+            guard let (window, canPresent) = presentation(call), canPresent() else { break }
+            pickPhoto(kind: kind, videoTitle: title ?? "", window: window, canPresent: canPresent)
+        case .openProfileColors:
+            guard let (_, canPresent) = presentation(call), canPresent(), let peer else { break }
             LoomScreens.open("settings.selectcolor.parent", context: context, native: ["peer": peer], presentation: .push)
-        case .birthdayPrivacy:
-            guard let (_, canPresent) = presentation(call), canPresent(), let birthdayPrivacy else { return }
+        case .openBirthdayPrivacy:
+            guard let (_, canPresent) = presentation(call), canPresent(), let birthdayPrivacy else { break }
             LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(birthday: birthdayPrivacy, context: context)])
         case .pickBirthday:
-            guard let (window, canPresent) = presentation(call), canPresent() else { return }
+            guard let (window, canPresent) = presentation(call), canPresent() else { break }
             let current = birthday?.dateForPicker ?? Date()
             let anchored = fallbackUpload == nil
             let source: LoomModalSource = anchored ? call.ownerScreen?.loomView.map { .element("birthday", in: $0) } ?? .automatic : .automatic
@@ -77,7 +82,9 @@ public final class ProfileMedia: LoomBoundLibrary {
                 guard result.asInt != nil else { return }
                 DispatchQueue.main.async { if canPresent() { call.send("birthdayPicked", [result]) } }
             }
+        default: return false
         }
+        return true
     }
 
     struct Upload {
@@ -101,7 +108,7 @@ public final class ProfileMedia: LoomBoundLibrary {
     private(set) var birthdayPrivacy: SelectivePrivacySettings?
     private(set) var birthday: TelegramBirthday?
 
-    init(context: any AccountContextProtocol) {
+    public init(context: any AccountContextProtocol) {
         self.context = context
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
         self.picked = LoomPickedImages(limit: 1, fallback: avatars)

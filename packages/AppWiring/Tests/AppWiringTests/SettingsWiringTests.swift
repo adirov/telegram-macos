@@ -16,6 +16,15 @@ import TelegramEngineBackend
 import XCTest
 
 final class SettingsWiringTests: WiringTestCase {
+    private var refused: [Value] = []
+
+    private func page(_ name: String, _ context: any AccountContextProtocol, state: [String: Value] = [:], _ native: [String: Any] = [:]) throws -> LoomCall {
+        let screen = try XCTUnwrap(LoomScreens.modal(name, context: context, state: state, native: native)).screen
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 300))
+        screens.append(screen)
+        return LoomCall(origin: try XCTUnwrap(screen.loomView), trust: .app, token: LoomCallToken { [weak self] in if case let .failure(error) = $0 { self?.refused.append(error.value) } }) { _, _ in }
+    }
+
     func testEveryAppInstallsThePagesOfTheSettings() throws {
         AppActions.unregister(.settingsDownloadAndApplyCloudTheme)
         AppHooks.install { nil }
@@ -67,14 +76,8 @@ final class SettingsWiringTests: WiringTestCase {
         let context = try account(), backend = context.loomAppData, id = context.peerId
         let person = TelegramUser(id: id, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let leaders = [GroupCallMessagesContext.TopStarsItem(peerId: id, amount: 7, isTop: true, isMy: true, isAnonymous: false)]
-        var paid: [Int] = [], shown: [Value] = [], refused: [Value] = []
-        func page(_ name: String, state: [String: Value] = [:], _ native: [String: Any]) throws -> LoomCall {
-            let screen = try XCTUnwrap(LoomScreens.modal(name, context: context, state: state, native: native)).screen
-            screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 300))
-            screens.append(screen)
-            return LoomCall(origin: try XCTUnwrap(screen.loomView), trust: .app, token: LoomCallToken { if case let .failure(error) = $0 { refused.append(error.value) } }) { _, _ in }
-        }
-        let reaction = try page("stars.reaction", ["live": (EnginePeer(person), leaders, { paid.append($0) } as (Int) -> Void)])
+        var paid: [Int] = [], shown: [Value] = []
+        let reaction = try page("stars.reaction", context, ["live": (EnginePeer(person), leaders, { paid.append($0) } as (Int) -> Void)])
         let stop = backend.startScoped(try XCTUnwrap(LoomReadRequest(.paidReactions, [])), for: reaction) { shown.append($0.value) }
         waitUntil("the leaders of the stream") { !shown.isEmpty }
         stop()
@@ -82,12 +85,41 @@ final class SettingsWiringTests: WiringTestCase {
         XCTAssertEqual([target["id"], target["avatar"], leader["amount"], leader["mine"]], [.peerKey(id), .string(id.avatarName), 7, true])
         for _ in 0 ..< 2 { backend.perform(try XCTUnwrap(LoomActionRequest(.sendPaidReaction, [1, .null, "knob"])), reaction) }
         XCTAssertEqual(paid, [1])
-        backend.write(try XCTUnwrap(LoomWriteRequest(.giftLock, ["stars.1"])), try page("stars.gifting", state: ["peerId": .peerKey(id)], [:]))
-        backend.write(try XCTUnwrap(LoomWriteRequest(.buyPremium, [3])), try page("premium.gifting", ["order": PremiumGiftOrder(context: context, recipients: [id])]))
+        backend.write(try XCTUnwrap(LoomWriteRequest(.giftLock, ["stars.1"])), try page("stars.gifting", context, state: ["peerId": .peerKey(id)]))
+        backend.write(try XCTUnwrap(LoomWriteRequest(.buyPremium, [3])), try page("premium.gifting", context, ["order": PremiumGiftOrder(context: context, recipients: [id])]))
         XCTAssertEqual(refused, ["cancelled", "cancelled"])
         let shipping = try call(from: context), asked: Value = ["field": "email"]
         _ = screens.last?.hostObject("page") { CheckoutShippingRequest(context, .slug("coffee"), asked, analytics: Analytics.shared.unresolvedContext()) }
         _ = backend.startScoped(try XCTUnwrap(LoomReadRequest(.requestedInfo, [])), for: shipping) { shown = [$0.value] }
         XCTAssertEqual(shown, [asked])
+    }
+
+    func testSettingsPagesAnswerTheirOwnRequests() throws {
+        AppHooks.install { nil }
+        let context = try account(), backend = context.loomAppData, everyone = SelectivePrivacySettings.enableEveryone(disableFor: [:])
+        func read(_ operation: LoomAppDataRead, _ page: LoomCall) throws -> LoomRecord {
+            var shown: Value?
+            let stop = backend.startScoped(try XCTUnwrap(LoomReadRequest(operation, [])), for: page) { if shown == nil { shown = $0.value } }
+            waitUntil("\(operation)") { shown != nil }
+            stop()
+            guard case let .record(fields)? = shown else { return ["list": shown ?? .null] }
+            return fields
+        }
+        let rule = try page("settings.privacy.selective", context, ["rule": PrivacyRuleInput(kind: .birthday, current: everyone)])
+        XCTAssertEqual(try read(.privacyRule, rule)["kind"], "birthday")
+        XCTAssertEqual(try read(.privacyState, page("settings.privacy", context))["loaded"], false)
+        XCTAssertEqual(try read(.themeCatalog, page("settings.appearance", context))["ready"], false)
+        XCTAssertEqual(try read(.passkeys, page("settings.privacy.passkeys", context, ["passkeys": [TelegramPasskey]()]))["list"], [])
+
+        var saved: [GlobalPrivacySettings.NonContactChatsPrivacy] = []
+        let fees = try page("settings.privacy.messages", context, ["noPaidMessages": everyone, "globalSettings": GlobalPrivacySettings.default,
+            "updated": { saved.append($1.nonContactChatsPrivacy) } as (SelectivePrivacySettings, GlobalPrivacySettings) -> Void])
+        backend.perform(try XCTUnwrap(LoomActionRequest(.setMessagePrivacy, [["mode": "contacts", "price": 0, "nanos": 0]])), fees)
+        backend.perform(try XCTUnwrap(LoomActionRequest(.setMessagePrivacy, [.null])), fees)
+        XCTAssertEqual(saved, [.requirePremium, .everybody])
+        backend.write(try XCTUnwrap(LoomWriteRequest(.setBirthday, [.null])), rule)
+        XCTAssertEqual(refused, ["cancelled"])
+        let pages: [Any] = [NewThemePage.self, AppearanceThemeDraft.self, AppearanceAssets.self]
+        XCTAssertTrue(pages.allSatisfy { $0 is any LoomPageBackend.Type } && AppActions.perform(.peerInfoProfilePhoto, context) is any LoomPageBackend)
     }
 }

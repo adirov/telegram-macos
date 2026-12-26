@@ -1,12 +1,16 @@
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
-import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit
 
 enum PasskeyAuthorization {
-    static func authorize(_ options: String, in window: PlatformWindow) -> Signal<LoomPasskeyAuthorization, NoError> {
+    enum Outcome {
+        case authorized(id: String, clientData: String, attestation: Data)
+        case cancelled, failed
+    }
+
+    static func authorize(_ options: String, in window: PlatformWindow) -> Signal<Outcome, NoError> {
         guard options.utf8.count <= LoomAssetServiceInterface.Operation.json.maxInputBytes else { return .single(.failed) }
         return Signal<String, NoError>.single(options)
         |> runOn(.concurrentDefaultQueue())
@@ -15,7 +19,7 @@ enum PasskeyAuthorization {
             return try? LoomAssetMetadataDecoder.decode(RegistrationOptions.self, from: value)
         }
         |> deliverOnMainQueue
-        |> mapToSignal { [weak window] params -> Signal<LoomPasskeyAuthorization, NoError> in
+        |> mapToSignal { [weak window] params -> Signal<Outcome, NoError> in
             guard let window, let request = params.flatMap(request) else { return .single(.failed) }
             return Signal { subscriber in
                 let registration = Platform.current.passkeys.register(request, anchor: window) { result in
@@ -33,7 +37,7 @@ enum PasskeyAuthorization {
                                                   algorithms: params.publicKey.pubKeyCredParams?.compactMap(\.alg) ?? [])
     }
 
-    static func outcome(_ result: Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> LoomPasskeyAuthorization {
+    static func outcome(_ result: Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Outcome {
         switch result {
         case let .success(registration):
             guard let clientData = String(data: registration.clientDataJSON, encoding: .utf8) else { return .failed }

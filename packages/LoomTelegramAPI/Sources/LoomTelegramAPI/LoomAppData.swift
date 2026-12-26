@@ -56,11 +56,6 @@ public protocol LoomPlaybackSlot: AnyObject {
 }
 
 
-public enum LoomPasskeyAuthorization {
-    case authorized(id: String, clientData: String, attestation: Data)
-    case cancelled, failed
-}
-
 public struct LoomProxyFields {
     public let kind: String
     public let host: String
@@ -84,16 +79,6 @@ public struct LoomProxyFields {
         username = user.asString
         self.hasPassword = hasPassword
     }
-}
-
-public indirect enum LoomProfileCommand {
-    case colors, birthdayPrivacy, pickBirthday, limit(about: Bool, length: Int)
-    case pickAvatar(String, String), cancelAvatar, active(Bool), dispose
-}
-
-public enum LoomThemeCommand {
-    case pick(String, confirmed: Bool), accent(String), edit(String), remove(String)
-    case dark(confirmed: Bool), dockIcon(String), reset
 }
 
 public struct LoomAppSetting {
