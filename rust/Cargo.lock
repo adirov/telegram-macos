@@ -9,6 +9,13 @@ version = "0.1.0"
 [[package]]
 name = "telegram-document-text"
 version = "0.1.0"
+dependencies = [
+ "telegram-encodings",
+]
+
+[[package]]
+name = "telegram-encodings"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-formulas"
