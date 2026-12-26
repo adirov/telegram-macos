@@ -1,14 +1,14 @@
 #!/bin/bash
 # Ubuntu 24.04, as a normal user, with Swift 6.2.3 and Rust 1.100.0 on PATH. Installs nothing and uses no sudo.
 # Needs git, python3, gcc, pkg-config, libasound2-dev and zlib1g-dev; stops at once and says so if one is missing.
-# Works only in ~/share-pages-check-1, which must not exist yet. Starts nothing on GitHub.
+# Works only in ~/share-pages-check-2, which must not exist yet. Starts nothing on GitHub.
 set -eo pipefail
 export RUSTUP_AUTO_INSTALL=0
-HASH=5db138db34a748fff5f73569bbe174338a0dfa87
+HASH=633d1f2fa85f179ea31a665de92d6aa8003845fe
 LOOM=41ba261d763b173e0c5110789619662f8da9e50d
 for tool in git python3 gcc pkg-config swift cargo; do command -v $tool > /dev/null || { echo "missing: $tool"; exit 1; }; done
 for library in alsa zlib; do pkg-config --exists $library || { echo "missing: the $library headers"; exit 1; }; done
-W=$HOME/share-pages-check-1; mkdir "$W"; cd "$W"
+W=$HOME/share-pages-check-2; mkdir "$W"; cd "$W"
 lap() { echo "== $1: exit ${2:-0} at $SECONDS s" | tee -a "$W/summary.txt"; }
 { uname -m; swift --version 2>&1 | head -2; cargo --version; python3 --version; } | tee summary.txt
 git clone -q --filter=blob:none --single-branch --branch adirov/share-pages-direct https://github.com/adirov/telegram-macos.git repo
