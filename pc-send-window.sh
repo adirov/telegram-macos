@@ -1,14 +1,14 @@
 #!/bin/bash
 # Ubuntu 24.04, as a normal user, with Swift 6.2.3 and Rust 1.100.0 on PATH. Installs nothing and uses no sudo.
 # Needs git, python3, gcc, pkg-config, libasound2-dev and zlib1g-dev; stops at once and says so if one is missing.
-# Works only in ~/send-window-check, which must not exist yet. Starts nothing on GitHub.
+# Works only in ~/send-window-check-2, which must not exist yet. Starts nothing on GitHub.
 set -eo pipefail
 export RUSTUP_AUTO_INSTALL=0
-HASH=81bb0fe8f13f65c150e23d84bc7185e21e943378
-LOOM=4fb9f3c9496807342d10e802cbc0b94e20bfe360
+HASH=7425b7c2325ed8c694852b750af4d6d7f3b5e437
+LOOM=9c993b7339532c0dda556461bb694fdc1280a1a4
 for tool in git python3 gcc pkg-config swift cargo; do command -v $tool > /dev/null || { echo "missing: $tool"; exit 1; }; done
 for library in alsa zlib; do pkg-config --exists $library || { echo "missing: the $library headers"; exit 1; }; done
-W=$HOME/send-window-check; mkdir "$W"; cd "$W"
+W=$HOME/send-window-check-2; mkdir "$W"; cd "$W"
 lap() { echo "== $1: exit ${2:-0} at $SECONDS s" | tee -a "$W/summary.txt"; }
 { uname -m; swift --version 2>&1 | head -2; cargo --version; python3 --version; } | tee summary.txt
 git clone -q --filter=blob:none --single-branch --branch adirov/send-window-direct https://github.com/adirov/telegram-macos.git repo
@@ -40,5 +40,7 @@ run ChatCore "ChatCoreTests"
 rm -rf "$W/build"
 run AppWiring "SendWindowWiringTests"
 swift test --package-path packages/AppWiring --skip-build "${common[@]}" > "$W/test-AppWiring-all.log" 2>&1; lap "AppWiring: all tests" $?
+rm -rf "$W/build"
+run TelegramHost "AccountMediaTests"
 cd "$W"; for f in build-* test-*; do echo "--- $f"; grep -aE "error:|failed|skipped|Test Suite '[^']*(xctest|Tests)' passed|Executed [1-9]" $f | cut -c1-240; done | tee -a summary.txt
 echo "Send back $W/summary.txt; if a step stops the script, the last 40 lines of its log"
