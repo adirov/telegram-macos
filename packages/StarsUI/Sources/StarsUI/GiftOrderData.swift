@@ -67,6 +67,7 @@ extension GiftOrder {
         case .previewUpgrade:
             guard let gift else { call.reply(); break }
             previewGiftUpgrade(gift, context, call) { [self] in preview($0, call) }
+        case .buyPremium: return premium?.write(write, call, backend) == true
         case let .premiumWithStars(message, spans): buyPremium(message ?? "", spans, call)
         case let .sendGift(hide, upgrade, count, message, spans): send(hide, upgrade, count, message ?? "", spans, call)
         default: return false

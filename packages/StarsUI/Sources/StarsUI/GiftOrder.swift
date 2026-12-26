@@ -22,6 +22,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     let session = StarPurchaseSession()
     let profile: ProfileGiftsContext
     var auction: GiftAuctionContext?
+    private(set) lazy var premium = option.payment.map { PremiumGiftOrder(context: context, recipient: peer.id, product: $0) }
     var gift: StarGift.Gift? { option.nativeStarGift }
     var starsOption: CachedPremiumGiftOption? {
         option.starProduct.map { CachedPremiumGiftOption(months: $0.months, currency: $0.giftOption.currency, amount: $0.giftOption.amount, botUrl: nil, storeProductId: $0.giftOption.storeProductId) }
@@ -47,11 +48,6 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
         screen.stickers = gift.map { [$0.file] } ?? []
         screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "preview" ? self?.gift?.file : nil }
         screen.images = avatars
-    }
-
-    public func attach(_ screen: LoomScreenController) {
-        guard let product = option.payment else { return }
-        _ = screen.hostObject("premiumGift") { PremiumGiftOrder(context: context, recipient: peer.id, product: product) }
     }
 
     var appearance: Signal<LoomRecord, NoError> {

@@ -1,17 +1,20 @@
+import ChatInputText
 import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramUtils
 
-public final class PremiumGiftOrder: LoomScreenLibrary {
+public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
-    public let recipients: [PeerId]
+    private let recipients: [PeerId]
     private var products: [PremiumGiftProduct] = []
     private var users: [PeerId] = []
     private var promo: PremiumPromoConfiguration?
@@ -38,77 +41,104 @@ public final class PremiumGiftOrder: LoomScreenLibrary {
         screen.onPublish = { [weak self] _ in self?.retire() }
     }
 
-    public var offers: Signal<([Peer], [PremiumGiftCodeOption], PremiumPromoConfiguration) -> Value, NoError> {
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .premiumOptions else { return nil }
+        typealias Item = TelegramEngine.EngineData.Item
         #if APP_STORE
         let store = context.inAppPurchaseManager.availableProducts
         #else
         let store: Signal<[InAppPurchaseProduct], NoError> = .single([])
         #endif
-        return store |> map { [weak self] items in
-            return { peers, options, promo in
-                guard let self else { return .null }
-                self.users = peers.map(\.id)
-                self.promo = promo
-                self.products = options.map { option in
-                    PremiumGiftProduct(giftOption: option, storeProduct: items.first { $0.id == option.storeProductId })
-                }
-                let limits = self.context.premiumLimits
-                let monthly = items.first { $0.id == "org.telegram.telegramPremium.monthly" }
-                let boosts = self.context.appConfiguration.getGeneralValue("boosts_per_sent_gift", orElse: Int32(4))
-                return [
-                    "ready": true,
-                    "recipients": .list(peers.map { peer in
-                        var name = LoomPeerRecord.name(peer) ?? LoomRecord()
-                        name["id"] = .string(String(peer.id.toInt64()))
-                        if let filter = peer as? TelegramFilterCategory { name["filterCategory"] = .int(Int(filter.category.rawValue)) }
-                        if peer is TelegramStoryRepostPeerObject { name["storyRepost"] = true }
-                        return .record(name)
-                    }),
-                    "products": .list(self.products.map { product in
-                        let price = product.priceCurrencyAndAmount
-                        return ["months": .int(Int(product.months)), "amount": .int(Int(price.amount)), "currency": .string(price.currency),
-                                "optionAmount": .int(Int(product.giftOption.amount)), "storeProductId": product.giftOption.storeProductId.map(Value.string) ?? .null,
-                                "storeTotal": product.storeProduct.map { .string($0.multipliedPrice(count: peers.count)) } ?? .null]
-                    }),
-                    "storeMonthlyAmount": monthly.map { .int(Int($0.priceCurrencyAndAmount.amount)) } ?? .null,
-                    "boostsPerGift": .int(Int(boosts)),
-                    "perks": .list(self.context.premiumOrder.premiumValues.map {
-                        ["id": .string($0.rawValue), "business": .bool($0.isBusiness)]
-                    }),
-                    "limits": ["channels": .int(limits.value(.channels, premium: true)), "folders": .int(limits.value(.folders, premium: true)),
-                               "pins": .int(limits.value(.pinnedChats, premium: true)), "publicLinks": .int(limits.value(.publicLinks, premium: true)),
-                               "uploadBytes": .int(limits.value(.uploadBytes, premium: true))]
-                ]
-            }
+        let engine = context.engine, peers = engine.data.get(EngineDataList(recipients.map(Item.Peer.Peer.init(id:))))
+        let state = combineLatest(peers, engine.payments.premiumGiftCodeOptions(peerId: nil), engine.data.get(Item.Configuration.PremiumPromo()), store)
+        return (state |> deliverOnMainQueue).start(next: { [weak self] peers, options, promo, items in
+            let peers = peers.compactMap { $0?._asPeer() }
+            self.map { emit(LoomAppDataUpdate($0.offers(peers, options, promo, items), native: peers)) }
+        }).dispose
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .buyPremium(months, text, spans) = write.fields else { return false }
+        buy(months, text, spans, call)
+        return true
+    }
+
+    private func offers(_ peers: [Peer], _ options: [PremiumGiftCodeOption], _ promo: PremiumPromoConfiguration, _ items: [InAppPurchaseProduct]) -> Value {
+        users = peers.map(\.id)
+        self.promo = promo
+        products = options.map { option in PremiumGiftProduct(giftOption: option, storeProduct: items.first { $0.id == option.storeProductId }) }
+        let limits = context.premiumLimits
+        let monthly = items.first { $0.id == "org.telegram.telegramPremium.monthly" }
+        let boosts = context.appConfiguration.getGeneralValue("boosts_per_sent_gift", orElse: Int32(4))
+        return [
+            "ready": true,
+            "recipients": .list(peers.map { peer in
+                var name = LoomPeerRecord.name(peer) ?? LoomRecord()
+                name["id"] = .string(String(peer.id.toInt64()))
+                if let filter = peer as? TelegramFilterCategory { name["filterCategory"] = .int(Int(filter.category.rawValue)) }
+                if peer is TelegramStoryRepostPeerObject { name["storyRepost"] = true }
+                return .record(name)
+            }),
+            "products": .list(products.map { product in
+                let price = product.priceCurrencyAndAmount
+                return ["months": .int(Int(product.months)), "amount": .int(Int(price.amount)), "currency": .string(price.currency),
+                        "optionAmount": .int(Int(product.giftOption.amount)), "storeProductId": product.giftOption.storeProductId.map(Value.string) ?? .null,
+                        "storeTotal": product.storeProduct.map { .string($0.multipliedPrice(count: peers.count)) } ?? .null]
+            }),
+            "storeMonthlyAmount": monthly.map { .int(Int($0.priceCurrencyAndAmount.amount)) } ?? .null,
+            "boostsPerGift": .int(Int(boosts)),
+            "perks": .list(context.premiumOrder.premiumValues.map {
+                ["id": .string($0.rawValue), "business": .bool($0.isBusiness)]
+            }),
+            "limits": ["channels": .int(limits.value(.channels, premium: true)), "folders": .int(limits.value(.folders, premium: true)),
+                       "pins": .int(limits.value(.pinnedChats, premium: true)), "publicLinks": .int(limits.value(.publicLinks, premium: true)),
+                       "uploadBytes": .int(limits.value(.uploadBytes, premium: true))]
+        ]
+    }
+
+    private func buy(_ months: Int, _ text: String?, _ spans: [Value]?, _ call: LoomCall) {
+        guard !buying, !users.isEmpty, let product = products.first(where: { $0.months == months }) else { return call.fail("cancelled") }
+        buying = true
+        call.waiveTimeout()
+        let price = product.priceCurrencyAndAmount, payments = context.engine.payments
+        let entities = text.map { ChatTextRecords.messageEntities($0, spans.map(Value.list)) }
+        let option = PremiumGiftCodeOption(users: Int32(users.count), months: product.months, storeProductId: nil, storeQuantity: 0, currency: price.currency, amount: price.amount)
+        var active = true
+        let release: () -> Bool = { [self] in
+            guard active else { return false }
+            (active, buying) = (false, false)
+            return true
+        }
+        let finish: (String) -> Void = { if release() { call.reply(.string($0)) } }
+        let disposable: Disposable
+        if let item = product.storeProduct {
+            let purpose = AppStoreTransactionPurpose.giftCode(peerIds: users, boostPeer: nil, currency: price.currency, amount: price.amount, text: text, entities: entities)
+            disposable = (purchase(item, product.giftOption.storeQuantity, purpose, call) |> deliverOnMainQueue).start(next: finish, completed: { finish("cancelled") })
+        } else {
+            let source = BotPaymentInvoiceSource.giftCode(users: users, currency: price.currency, amount: price.amount, option: option, text: text, entities: entities)
+            var presented = false
+            disposable = (payments.fetchBotPaymentInvoice(source: source) |> take(1) |> deliverOnMainQueue).start(next: { [context] invoice in
+                presented = LoomScreens.present("payments.checkout", context: context, native: ["source": source, "invoice": invoice], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") }) != nil
+                if presented && active { call.send("checkoutShown", []) }
+            }, error: { _ in finish("invoiceMissing") }, completed: { if !presented { finish("cancelled") } })
+        }
+        call.onCancel {
+            disposable.dispose()
+            _ = release()
         }
     }
 
-    public func begin(_ months: Int) -> ([PeerId], PremiumGiftCodeOption, Bool)? {
-        guard !buying, !users.isEmpty, let product = products.first(where: { $0.months == months }) else { return nil }
-        buying = true
-        let price = product.priceCurrencyAndAmount
-        let option = PremiumGiftCodeOption(users: Int32(users.count), months: product.months, storeProductId: nil, storeQuantity: 0, currency: price.currency, amount: price.amount)
-        return (users, option, product.storeProduct != nil)
-    }
-
-    public func finish() { buying = false }
-
-    public func checkout(_ source: BotPaymentInvoiceSource, _ invoice: TelegramMediaInvoice, _ call: LoomCall, _ done: @escaping (String) -> Void) -> Bool {
-        return LoomScreens.present("payments.checkout", context: context, native: ["source": source, "invoice": invoice], window: call.window(in: context), onResult: { done($0 == "paid" ? "paid" : "cancelled") }) != nil
-    }
-
-    public func purchase(_ months: Int, _ purpose: AppStoreTransactionPurpose, _ allowed: Signal<Bool, NoError>, _ call: LoomCall) -> Signal<String, NoError> {
+    private func purchase(_ item: InAppPurchaseProduct, _ quantity: Int32, _ purpose: AppStoreTransactionPurpose, _ call: LoomCall) -> Signal<String, NoError> {
         #if APP_STORE
-        guard let product = products.first(where: { $0.months == months }), let item = product.storeProduct else { return .single("cancelled") }
         let manager = context.inAppPurchaseManager
         let lock = LoomScreens.modal("premium.lock", context: context)
         let window = call.window(in: context)
         let delay = (Signal<NoValue, NoError>.complete() |> delay(0.2, queue: .mainQueue())).start(completed: { [weak window] in
             if let lock, let window { LoomScreens.present(lock, for: window) }
         })
-        return allowed |> take(1) |> deliverOnMainQueue |> mapToSignal { available -> Signal<String, NoError> in
+        return context.engine.payments.canPurchasePremium(purpose: purpose) |> take(1) |> deliverOnMainQueue |> mapToSignal { available -> Signal<String, NoError> in
             guard available else { return .single("cancelled") }
-            return manager.buyProduct(item, quantity: product.giftOption.storeQuantity, purpose: purpose)
+            return manager.buyProduct(item, quantity: quantity, purpose: purpose)
             |> take(1) |> deliverOnMainQueue |> map { _ in
                 manager.finishAllTransactions()
                 return "paid"

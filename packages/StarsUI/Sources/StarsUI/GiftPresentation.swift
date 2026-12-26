@@ -706,7 +706,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         if AppActions.perform(.starsCanManageOnchainGift, context, gift) == true {
             if gift.resell != nil, !updatePrice {
                 screenRef?.handle("confirmUnlist")
-            } else if let controller = LoomScreens.modal("stars.gift.sell", context: context, native: ["request": GiftSaleRequest(gift: gift, reference: .slug(slug: gift.slug), profile: nil, refresh: { [weak self, weak window] in
+            } else if let controller = LoomScreens.modal("stars.gift.sell", context: context, native: ["request": GiftSaleRequest(context: context, gift: gift, reference: .slug(slug: gift.slug), profile: nil, refresh: { [weak self, weak window] in
                 if window != nil { self?.refreshGift(gift, nil, nil, nil) }
             }, confirmation: nil)]) {
                 LoomScreens.present(controller, for: window)
@@ -743,7 +743,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                         footer: makeStarGiftAttributesFooter(gift: gift)
                     )
                 }
-                if let controller = LoomScreens.modal("stars.gift.sell", context: context, state: ["notice": .string(updatePrice ? "priceUpdated" : "listed")], native: ["request": GiftSaleRequest(gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)]) {
+                if let controller = LoomScreens.modal("stars.gift.sell", context: context, state: ["notice": .string(updatePrice ? "priceUpdated" : "listed")], native: ["request": GiftSaleRequest(context: context, gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)]) {
                     LoomScreens.present(controller, for: window)
                 }
             }
