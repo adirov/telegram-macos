@@ -1,21 +1,21 @@
 import FoundationUtils
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
 
-public final class ChatThemeAssets: LoomScreenLibrary {
+public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
     public typealias Choice = (ChatTheme?, TelegramPresentationTheme)
-    public typealias Tile = (theme: ChatTheme, wallpaper: Int, image: String, palette: Value, emoji: String?, sticker: String)
-    public typealias Catalog = (tiles: [Tile], wallpaper: Int, appearanceBubbled: Bool, kind: String, more: Bool)
     private typealias Thumbnail = (item: ChatTheme, theme: TelegramPresentationTheme, image: LoomPixelImage?)
     private let context: any AccountContextProtocol
     private let peer: Peer
@@ -53,28 +53,58 @@ public final class ChatThemeAssets: LoomScreenLibrary {
         return wallpapers.count - 1
     }
 
-    public func binding(_ key: @escaping (ChatTheme?) -> String) -> (
-        peer: PeerId, title: String, installed: ChatTheme?, bubbled: Bool, state: Signal<(ChatTheme?, Int, Int), NoError>,
-        gifts: UniqueGiftChatThemesContext, catalog: (Bool) -> Signal<Catalog, NoError>, resolve: (String) -> ChatTheme?,
-        preview: (String, Bool) -> Void, finish: () -> Void, wallpaper: (@escaping () -> Void) -> Void
-    ) {
-        let state = current |> deliverOnMainQueue |> map { [self] choice in
+    private static func key(_ theme: ChatTheme?) -> String {
+        switch theme {
+        case let .emoticon(value): "emoji:" + value
+        case let .gift(.unique(gift), _): "gift:" + gift.slug
+        case let .gift(.generic(gift), _): "gift:" + String(gift.id)
+        case nil: "none"
+        }
+    }
+
+    private static func owner(_ theme: ChatTheme?) -> PeerId? {
+        guard case let .gift(.unique(gift), _) = theme else { return nil }
+        return gift.themePeerId
+    }
+
+    private func choice(_ id: String) -> Choice? {
+        choices[id] ?? [selected, opening].compactMap { $0 }.first { Self.key($0.0) == id }
+    }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        if case let .chatThemeCatalog(bubbled) = read.fields { return catalog(bubbled).start(next: { emit(LoomAppDataUpdate($0)) }).dispose }
+        guard read.operation == .chatTheme else { return nil }
+        return (current |> deliverOnMainQueue).start(next: { [self] choice in
             opening = opening ?? choice
             wallpaper = choice.1.wallpaper
-            return (opening?.0, token(choice.1.wallpaper), token(theme.wallpaper))
+            let selected = opening?.0
+            emit(LoomAppDataUpdate(["peerId": .peerKey(peer.id), "peer": .string(peer.compactDisplayTitle),
+                "selectedOwner": .string(Self.owner(selected).map { String($0.toInt64()) } ?? ""), "selected": .string(Self.key(selected)),
+                "installed": .string(Self.key(installed)), "bubbled": .bool(bubbles),
+                "wallpaper": .int(token(choice.1.wallpaper)), "defaultWallpaper": .int(token(theme.wallpaper))]))
+        }).dispose
+    }
+
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case .moreChatThemes: gifts.loadMore()
+        case .removeChatWallpaper: _ = context.engine.themes.setChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false).startStandalone()
+        case let .chatWallpaper(event):
+            guard let wallpaper else { break }
+            LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper.wallpaper, "source": WallpaperSource.chat(peer, nil), "complete": { (_: TelegramWallpaper?) in call.send(event, []) }], window: context.window)
+        case let .previewChatTheme(id, bubbled):
+            let item = choice(id)
+            guard id == "none" || item != nil else { break }
+            selected = item
+            preview((item?.0, (item?.1 ?? theme).withUpdatedChatMode(bubbled)))
+        case let .applyChatTheme(id, bubbled):
+            let item = choice(id)?.0
+            guard id == "none" || item != nil else { break }
+            _ = (context.engine.themes.setChatTheme(peerId: peer.id, chatTheme: item) |> deliverOnMainQueue).startStandalone(completed: { [preview] in preview(nil) })
+            if bubbles != bubbled, let change = LoomActionRequest(.themeBubbles, [.bool(bubbled)]) { backend.perform(change, call) }
+        default: return false
         }
-        func choice(_ id: String) -> Choice? {
-            choices[id] ?? [selected, opening].compactMap { $0 }.first { key($0.0) == id }
-        }
-        return (peer.id, peer.compactDisplayTitle, installed, bubbles, state, gifts,
-            { [self] in catalog($0, key) }, { choice($0)?.0 }, { [self] id, bubbled in
-                let item = choice(id)
-                guard id == "none" || item != nil else { return }
-                selected = item
-                preview((item?.0, (item?.1 ?? theme).withUpdatedChatMode(bubbled)))
-            }, { [preview] in preview(nil) }, { [self] done in
-                if let wallpaper { LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper.wallpaper, "source": WallpaperSource.chat(peer, nil), "complete": { (_: TelegramWallpaper?) in done() }], window: context.window) }
-            })
+        return true
     }
 
     private static func thumbnail(_ item: ChatTheme, presentation: TelegramPresentationTheme, bubbled: Bool) -> Signal<Thumbnail, NoError> {
@@ -83,7 +113,7 @@ public final class ChatThemeAssets: LoomScreenLibrary {
         |> map { (item, presentation, $0) }
     }
 
-    private func catalog(_ bubbled: Bool, _ key: @escaping (ChatTheme?) -> String) -> Signal<Catalog, NoError> {
+    private func catalog(_ bubbled: Bool) -> Signal<Value, NoError> {
         let context = self.context
         let standard = accountChatThemes(for: context)
         let stickers = standard |> map { items in
@@ -109,8 +139,9 @@ public final class ChatThemeAssets: LoomScreenLibrary {
         return combineLatest(previews, stickers) |> deliverOnMainQueue |> map { [self] page, stickers in
             var next: [String: String] = [:]
             choices = ["none": (nil, theme)]
-            let tiles = page.0.compactMap { item, style, image -> Tile? in
-                let id = key(item)
+            var backgrounds: LoomRecord = ["none": .int(token(theme.wallpaper))]
+            let tiles = page.0.compactMap { item, style, image -> Value? in
+                let id = Self.key(item)
                 guard self.choices[id] == nil else { return nil }
                 self.choices[id] = (item, style)
                 let emoji: String?, file: TelegramMediaFile?
@@ -121,8 +152,17 @@ public final class ChatThemeAssets: LoomScreenLibrary {
                 if let image {
                     next[id] = self.tokens[id].flatMap { self.artwork.image($0) === image ? $0 : nil } ?? self.artwork.add(image)
                 }
-                return (item, self.token(style.wallpaper), next[id] ?? "", image == nil ? .null : themeThumbnailPalette(style.colors),
-                        emoji, file.flatMap { self.files?.register($0) } ?? "")
+                backgrounds[id] = .int(self.token(style.wallpaper))
+                var fields: LoomRecord = ["id": .string(id), "image": .string(next[id] ?? ""), "sticker": .string(file.flatMap { self.files?.register($0) } ?? ""),
+                    "avatar": .string(Self.owner(item)?.avatarName ?? "")]
+                if let emoji { fields["emoji"] = .string(emoji) }
+                if case let .gift(.unique(gift), _) = item {
+                    fields["ownerId"] = .string(gift.themePeerId.map { String($0.toInt64()) } ?? "")
+                    fields["giftTitle"] = .string(gift.title)
+                    fields["giftNumber"] = .int(Int(gift.number))
+                }
+                if next[id]?.isEmpty == false { fields["palette"] = image == nil ? .null : themeThumbnailPalette(style.colors); fields["bubbled"] = .bool(bubbled) }
+                return .record(fields)
             }
             for (id, name) in tokens where next[id] != name { artwork.remove(name) }
             tokens = next
@@ -132,7 +172,8 @@ public final class ChatThemeAssets: LoomScreenLibrary {
             case .none: kind = "none"
             default: kind = "other"
             }
-            return (tiles, token(theme.wallpaper), theme.bubbled, kind, page.1)
+            return ["themes": .list(tiles), "wallpapers": .record(backgrounds), "canLoadMore": .bool(page.1),
+                    "appearanceBubbled": .bool(theme.bubbled), "wallpaperKind": .string(kind)]
         }
     }
 }

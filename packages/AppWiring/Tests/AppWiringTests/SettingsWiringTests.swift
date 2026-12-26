@@ -1,6 +1,8 @@
 import AppAnalytics
 import AppWiring
 import AvatarEditorUI
+@testable import ChatListUI
+@testable import ChatUI
 import FeatureNavigation
 import InputDataUI
 import LoomCore
@@ -23,6 +25,15 @@ final class SettingsWiringTests: WiringTestCase {
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 300))
         screens.append(screen)
         return LoomCall(origin: try XCTUnwrap(screen.loomView), trust: .app, token: LoomCallToken { [weak self] in if case let .failure(error) = $0 { self?.refused.append(error.value) } }) { _, _ in }
+    }
+
+    private func read(_ operation: LoomAppDataRead, _ arguments: [Value] = [], _ page: LoomCall, _ backend: LoomAppDataAccountBackend) throws -> LoomRecord {
+        var shown: Value?
+        let stop = backend.startScoped(try XCTUnwrap(LoomReadRequest(operation, arguments)), for: page) { if shown == nil { shown = $0.value } }
+        waitUntil("\(operation)") { shown != nil }
+        stop()
+        guard case let .record(fields)? = shown else { return ["list": shown ?? .null] }
+        return fields
     }
 
     func testEveryAppInstallsThePagesOfTheSettings() throws {
@@ -97,14 +108,7 @@ final class SettingsWiringTests: WiringTestCase {
     func testSettingsPagesAnswerTheirOwnRequests() throws {
         AppHooks.install { nil }
         let context = try account(), backend = context.loomAppData, everyone = SelectivePrivacySettings.enableEveryone(disableFor: [:])
-        func read(_ operation: LoomAppDataRead, _ page: LoomCall) throws -> LoomRecord {
-            var shown: Value?
-            let stop = backend.startScoped(try XCTUnwrap(LoomReadRequest(operation, [])), for: page) { if shown == nil { shown = $0.value } }
-            waitUntil("\(operation)") { shown != nil }
-            stop()
-            guard case let .record(fields)? = shown else { return ["list": shown ?? .null] }
-            return fields
-        }
+        func read(_ operation: LoomAppDataRead, _ page: LoomCall) throws -> LoomRecord { try self.read(operation, [], page, backend) }
         let rule = try page("settings.privacy.selective", context, ["rule": PrivacyRuleInput(kind: .birthday, current: everyone)])
         XCTAssertEqual(try read(.privacyRule, rule)["kind"], "birthday")
         XCTAssertEqual(try read(.privacyState, page("settings.privacy", context))["loaded"], false)
@@ -121,5 +125,32 @@ final class SettingsWiringTests: WiringTestCase {
         XCTAssertEqual(refused, ["cancelled"])
         let pages: [Any] = [NewThemePage.self, AppearanceThemeDraft.self, AppearanceAssets.self]
         XCTAssertTrue(pages.allSatisfy { $0 is any LoomPageBackend.Type } && AppActions.perform(.peerInfoProfilePhoto, context) is any LoomPageBackend)
+    }
+
+    func testChatPagesAnswerTheirOwnRequests() throws {
+        AppHooks.install { nil }
+        let context = try account(), backend = context.loomAppData, chat = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5))
+        let link = ExportedChatFolderLink(title: "Lab", link: "https://t.me/addlist/lab", peerIds: [chat], isRevoked: false)
+        var included = ChatListFilterIncludePeers()
+        included.setPeers([chat])
+        let folder = ChatListFilter.filter(id: 15, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: true, hasSharedLinks: true, categories: [], excludeMuted: false,
+            excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [], color: nil))
+        let shared = try page("folder.sharing", context, ["content": JoinCloudFolderMode.sharedLinks(filter: folder, links: [link])])
+        XCTAssertEqual(try read(.invitations, [], shared, backend)["list"]?.asList?.count, 1)
+        backend.write(try XCTUnwrap(LoomWriteRequest(.joinFolderInvite, [[.peerKey(chat)]])), shared)
+        backend.write(try XCTUnwrap(LoomWriteRequest(.removeLink, ["other"])), shared)
+        XCTAssertEqual(refused, ["generic", "generic"])
+        let updated: (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void = { _, _ in }
+        let sharing = try page("folder.sharelink", context, ["filter": folder, "link": link, "updated": updated])
+        XCTAssertEqual(try read(.linkPeers, [], sharing, backend)["ready"], true)
+        backend.write(try XCTUnwrap(LoomWriteRequest(.editLink, ["Lab", [.peerKey(context.peerId)]])), sharing)
+        XCTAssertEqual(refused.last, "failed")
+
+        let community = try page("chatlist.community", context, state: ["communityId": .peerKey(chat)])
+        XCTAssertEqual(try read(.searchCommunity, [false, "", "", false, 0, "chats", "all"], community, backend)["loading"], false)
+        let downloads = try page("chatlist.downloads", context, ["search": Signal<String, NoError>.single("notes")])
+        XCTAssertEqual(try read(.downloadItems, [], downloads, backend)["query"], "notes")
+        let pages: [Any.Type] = [ChatThemeAssets.self, GroupMessageSelection.self, RichMessageDraft.self]
+        XCTAssertTrue(pages.allSatisfy { $0 is any LoomPageBackend.Type })
     }
 }

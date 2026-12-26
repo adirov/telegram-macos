@@ -12,7 +12,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramHelpers
 import TelegramScreenBackend
 @testable import TelegramStart
@@ -135,13 +134,6 @@ final class AccountPagesTests: AccountPageTestCase {
 
     private func link(_ name: String) -> ExportedChatFolderLink { ExportedChatFolderLink(title: name, link: "https://t.me/addlist/" + name, peerIds: [Self.group], isRevoked: false) }
 
-    private func hooks() throws -> LoomAppDataAccountHooks {
-        let context = try context
-        var hooks = LoomAppDataAccountHooks(context: context, visibility: LoomAppDataAccountHooks.visibility(context.account))
-        hooks.connect(context)
-        return hooks
-    }
-
     func testTheDownloadsPageListsTheFilesFindsOneRemovesItAndClearsTheList() throws {
         let postbox = try context.account.postbox, names = ["Travel plan.txt", "Lab notes.txt"], query = ValuePromise("", ignoreRepeated: true)
         let files = names.enumerated().map { index, name in
@@ -218,9 +210,9 @@ final class AccountPagesTests: AccountPageTestCase {
         let page = try page("chatlist.community", state: ["communityId": .string(text(Self.town))])
         XCTAssertTrue(Self.wait { texts("items", "title", in: page).sorted() == ["Alice Cooper", "Bob Marley"] })
         XCTAssertEqual(field("title", value("data", in: page)), "Lab town")
-        let dialogs = try XCTUnwrap(try hooks().communityDialogs(LoomCall(origin: page.loomView) { _, _ in }))
+        let dialogs: CommunityDialogs = try XCTUnwrap(page.host())
         XCTAssertEqual(dialogs.id, Self.town)
-        XCTAssertTrue(dialogs.admin())
+        XCTAssertTrue(dialogs.admin)
         XCTAssertEqual(dialogs.peer(Self.bob)?.id, Self.bob)
 
         try hide([Self.alice])
@@ -236,7 +228,7 @@ final class AccountPagesTests: AccountPageTestCase {
         try press("createLink", in: page)
         XCTAssertEqual(field("kind", value("limit", in: try opened("premium.limit"))), "community_invites")
 
-        let shared = try XCTUnwrap(try hooks().sharedFolder(LoomCall(origin: page.loomView) { _, _ in }))
+        let shared: SharedFolderBinding = try XCTUnwrap(page.host())
         XCTAssertEqual(shared.link("two"), links[1])
         XCTAssertEqual(value(shared.limits(["two"]))?.limitInvites, false)
         shared.change("two", nil)
@@ -251,7 +243,8 @@ final class AccountPagesTests: AccountPageTestCase {
         let content = ChatFolderLinkContents(localFilterId: nil, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), peers: [EnginePeer(group)], alreadyMemberPeerIds: [], memberCounts: [:])
         let page = try page("folder.sharing", native: ["content": JoinCloudFolderMode.join(slug: "lab", content: content)])
         XCTAssertTrue(Self.wait { field(text(Self.group), value("counts", in: page)) == 3 })
-        XCTAssertEqual(try hooks().sharedFolder(LoomCall(origin: page.loomView) { _, _ in })?.slug, "lab")
+        let shared: SharedFolderBinding = try XCTUnwrap(page.host())
+        guard case .join("lab", _) = shared.content else { return XCTFail("\(shared.content)") }
 
         let list = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())).chatList
         XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
@@ -265,11 +258,11 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(Self.wait { texts("peers", "id", in: page) == [Self.group, Self.bob].map(text) })
         XCTAssertEqual(texts("peers", "eligible", in: page), ["true", "false"])
 
-        let call = LoomCall(origin: page.loomView) { _, _ in }, binding = try XCTUnwrap(call.host() as FolderLinkBinding?), scope = try XCTUnwrap(try hooks().folderLink(call))
-        XCTAssertEqual(scope.id, 15)
-        scope.result(new)
+        let binding: FolderLinkBinding = try XCTUnwrap(page.host())
+        XCTAssertEqual(binding.id, 15)
+        binding.result(new)
         XCTAssertTrue(binding.saved == new && !binding.deleted)
-        scope.result(nil)
+        binding.result(nil)
         XCTAssertTrue(binding.saved == nil && binding.deleted)
     }
 

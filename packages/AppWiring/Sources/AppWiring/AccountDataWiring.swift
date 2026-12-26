@@ -241,23 +241,6 @@ public extension LoomAppDataAccountHooks {
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
         }
         attachments = AttachmentComposer.draft
-        downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        communityDialogs = binding("communityDialogs") { (d: ChatListUI.CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
-        chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
-        moderation = binding("messages.moderation", \GroupMessageSelection.binding)
-        composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
-        sharedFolder = binding("sharedFolder") { (scope: SharedFolderBinding) in
-            var slug: String?, updates: ChatFolderUpdates?, filter: ChatListFilter?
-            switch scope.content {
-            case let .join(value, _): slug = value
-            case let .joinChats(value, _, current): updates = value; filter = current
-            case let .remove(current, _, _), let .sharedLinks(current, _): filter = current
-            }
-            return (scope.peers, slug, updates, filter, scope.managesLinks, scope.changes.get(), scope.link, scope.change, scope.limits, { ChatListUI.peerCanBeSharedInFolder($0) })
-        }
-        folderLink = binding("folderLink") { (link: FolderLinkBinding) in
-            (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
-        }
         channelAdminHost = { [weak context] in context.map(ChannelAdminLoomScreens.host) }
         foldersHost = { [weak context] in context.map(SidebarLoomScreens.host) }
         wallpapersHost = { [weak context] in context.map(FeatureLoomScreens.wallpapersHost) }

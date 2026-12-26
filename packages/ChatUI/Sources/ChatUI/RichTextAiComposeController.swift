@@ -2,12 +2,14 @@ import AppAnalytics
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 
-public final class RichMessageDraft: LoomScreenLibrary {
+public final class RichMessageDraft: LoomScreenLibrary, LoomPageBackend {
     let page = Atomic<(Int, InstantPage)?>(value: nil)
     let origin: AnalyticsContext
     private let context: any AccountContextProtocol
@@ -19,15 +21,23 @@ public final class RichMessageDraft: LoomScreenLibrary {
         cache.account = context
     }
 
-    public func generate(_ edited: Bool, _ id: Int?, _ signal: Signal<(Value, InstantPage?), NoError>) -> Signal<Value, NoError> {
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .composeRich(payload, edited) = read.fields else { return nil }
         if edited { origin.scope?.exclude() }
-        guard let id else { return .never() }
+        guard case let .record(request) = payload, let id = request["id"]?.asInt, let prompt = request["prompt"]?.asString else { return {} }
         _ = page.swap(nil)
         let ancestry = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
-        return ancestry.preservingPresentation(signal |> map { [page] result, preview in
-            if let preview { _ = page.swap((id, preview)) }
-            return result
-        })
+        let result = Signal<Value, NoError> { [context, page] subscriber in
+            var received = false
+            return (context.engine.messages.composeRichMessageWithAI(instantPage: nil, customPrompt: prompt) |> take(1) |> deliverOnMainQueue).start(next: { preview in
+                received = true
+                _ = page.swap((id, preview))
+                subscriber.putNext(["id": .int(id), "hasPage": true])
+            }, error: { subscriber.putNext(["id": .int(id), "error": .string(String(describing: $0))]) }, completed: {
+                if !received { subscriber.putNext(["id": .int(id)]) }
+            })
+        }
+        return ancestry.preservingPresentation(result).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
