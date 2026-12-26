@@ -7,12 +7,12 @@ fn count_block(bytes: &[u8]) -> usize {
     usize::from(bytes.iter().fold(0u8, |count, &byte| count + is_lead(byte)))
 }
 
-fn count_word(word: u64) -> usize {
+fn counts_up_to_each_byte(word: u64) -> u64 {
     let is_high = |bit: u32| word << (7 - bit) >> 7 & EACH_BYTE;
     let is_not_ascii = is_high(7);
     let is_inner = is_not_ascii & !is_high(6);
     let is_long = is_not_ascii & is_high(6) & is_high(5) & is_high(4);
-    ((EACH_BYTE - is_inner + is_long).wrapping_mul(EACH_BYTE) >> 56) as usize
+    (EACH_BYTE - is_inner + is_long).wrapping_mul(EACH_BYTE)
 }
 
 pub(crate) fn units(text: &str) -> usize {
@@ -51,8 +51,8 @@ impl<'a> Place<'a> {
             (self.at, self.units) = (index.min(self.total), index.min(self.total));
             return self.units == index;
         }
-        if self.units == index {
-            return true;
+        if self.units >= index {
+            return self.units == index;
         }
         while let Some(block) = bytes[self.at..].first_chunk::<BLOCK>() {
             let units = self.units + count_block(block);
@@ -61,23 +61,22 @@ impl<'a> Place<'a> {
             }
             (self.at, self.units) = (self.at + BLOCK, units);
         }
-        while let Some(word) = bytes[self.at..].first_chunk::<WORD>() {
-            let units = self.units + count_word(u64::from_le_bytes(*word));
+        while let Some(word) = bytes[self.at..].first_chunk() {
+            let units = self.units + (counts_up_to_each_byte(u64::from_le_bytes(*word)) >> 56) as usize;
             if units > index {
                 break;
             }
             (self.at, self.units) = (self.at + WORD, units);
         }
-        while bytes.get(self.at).is_some_and(|byte| byte & 0xC0 == 0x80) {
-            self.at += 1;
-        }
-        while let Some(&lead) = bytes.get(self.at)
-            && self.units < index
-        {
-            let size = lead.leading_ones().max(1) as usize;
-            self.at += size;
-            self.units += 1 + usize::from(size == 4);
-        }
+        let rest = &bytes[self.at..];
+        let word =
+            rest.first_chunk().copied().unwrap_or_else(|| std::array::from_fn(|at| *rest.get(at).unwrap_or(&0x80)));
+        let counts = counts_up_to_each_byte(u64::from_le_bytes(word));
+        let left = (index - self.units).min(2 * WORD) as u64;
+        let is_past = !((left | 0x80) * EACH_BYTE - counts) & (EACH_BYTE << 7);
+        let size = is_past.trailing_zeros() as usize / 8;
+        self.units += (u128::from(counts) << 8 >> (8 * size)) as usize & 0xFF;
+        self.at = (self.at + size).min(bytes.len());
         self.units == index
     }
 

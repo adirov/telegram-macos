@@ -123,3 +123,32 @@ fn a_huge_count_is_refused_before_it_is_believed() {
         }
     }
 }
+
+#[test]
+fn a_long_card_of_one_repeated_part_is_read_to_its_end() {
+    let starts =
+        ["", "ORG:", "TEL;", "TEL;TYPE=\"", "ORG;CHARSET=SHIFT_JIS;ENCODING=QUOTED-PRINTABLE:", "N:", "item1."];
+    let parts = [
+        "\n",
+        "\r\n ",
+        "=\r\n",
+        "=3D",
+        ";",
+        "\\",
+        "\"",
+        "A;",
+        "TEL:1\r\n",
+        "item1.X-ABLabel:a\r\n",
+        "BEGIN:VCARD\r\n",
+        "\u{301}",
+        "\u{200D}",
+        "\u{37E}",
+    ];
+    for start in starts {
+        for part in parts {
+            let count = (limits::CONTACT_BYTES - 200) / part.len();
+            let card = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nN:A\r\n{start}{}\r\nEND:VCARD\r\n", part.repeat(count));
+            answers::answer(b'v', card.as_bytes());
+        }
+    }
+}

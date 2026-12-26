@@ -28,7 +28,7 @@ fn peak_memory() -> Option<i64> {
     status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.parse().ok())
 }
 
-fn print_time<T>(name: &str, mut work: impl FnMut() -> T) {
+fn print_time<T>(mut work: impl FnMut() -> T) {
     let _ = fs::write("/proc/self/clear_refs", "5");
     let before = peak_memory();
     let mut nanoseconds = Vec::new();
@@ -40,49 +40,49 @@ fn print_time<T>(name: &str, mut work: impl FnMut() -> T) {
     }
     let memory = peak_memory().zip(before).map_or(-1, |(after, before)| after - before);
     nanoseconds.sort_unstable();
-    println!("{name} {} {} {memory}", nanoseconds[0], nanoseconds[nanoseconds.len() / 2]);
+    println!("{} {} {memory}", nanoseconds[0], nanoseconds[nanoseconds.len() / 2]);
 }
 
-fn time(name: &str, kind: u8, input: &[u8]) -> Option<()> {
+fn time(kind: u8, input: &[u8]) -> Option<()> {
     match kind {
         b'v' => {
-            print_time(name, || contact(input, |phone| Some(phone.to_owned())).and_then(|contact| contact.write()));
+            print_time(|| contact(input, |phone| Some(phone.to_owned())).and_then(|contact| contact.write()));
         }
-        b'V' => print_time(name, || cards(input)),
-        b't' => print_time(name, || Text::read(input)),
+        b'V' => print_time(|| cards(input)),
+        b't' => print_time(|| Text::read(input)),
         b'T' => {
             let text = Text::read(input)?;
-            print_time(name, || text.write());
+            print_time(|| text.write());
         }
         b'u' => {
             let text = Text::read(input)?;
-            print_time(name, || text.spans().count());
+            print_time(|| text.spans().count());
         }
         b'z' => {
             let text = Text::read(input)?;
-            print_time(name, || text.is_sanitized());
+            print_time(|| text.is_sanitized());
         }
-        b'i' => print_time(name, || Inline::read(input)),
+        b'i' => print_time(|| Inline::read(input)),
         b'I' => {
             let inline = Inline::read(input)?;
-            print_time(name, || inline.write());
+            print_time(|| inline.write());
         }
-        b'p' => print_time(name, || Page::read(input)),
-        b'j' => print_time(name, || read_marks(input)),
+        b'p' => print_time(|| Page::read(input)),
+        b'j' => print_time(|| read_marks(input)),
         b'J' => {
             let marks = read_marks(input)?;
-            print_time(name, || write_marks(&marks));
+            print_time(|| write_marks(&marks));
         }
-        b'x' => print_time(name, || WallpaperResult::read(input)),
+        b'x' => print_time(|| WallpaperResult::read(input)),
         b'd' => {
             let (sizes, pixels) = input.split_first_chunk::<12>()?;
             let [width, height, row] =
                 [0, 4, 8].map(|at| u32::from_le_bytes([0, 1, 2, 3].map(|byte| sizes[at + byte])));
-            print_time(name, || crop(pixels, width, height, row as usize));
+            print_time(|| crop(pixels, width, height, row as usize));
         }
         b'l' => {
             let links: Vec<_> = str::from_utf8(input).ok()?.lines().collect();
-            print_time(name, || links.iter().filter(|link| is_safe_link(link)).count());
+            print_time(|| links.iter().filter(|link| is_safe_link(link)).count());
         }
         _ => return None,
     }
@@ -100,10 +100,10 @@ fn main() {
                 pack(&mut output, &case.bytes);
             }
         }
-        ["time", input, index, name] => {
+        ["time", input, index] => {
             let input = fs::read(input).unwrap();
             let (kind, case) = unpacked(&input)[index.parse::<usize>().unwrap()];
-            return time(name, kind, case).unwrap();
+            return time(kind, case).unwrap();
         }
         [mode @ ("hash" | "dump"), input, _] => {
             for (kind, case) in unpacked(&fs::read(input).unwrap()) {
@@ -114,7 +114,7 @@ fn main() {
                 }
             }
         }
-        _ => panic!("cases <seed> <share> <out> | hash <in> <out> | dump <in> <out>"),
+        _ => panic!("cases <seed> <share> <out> | hash <in> <out> | dump <in> <out> | time <in> <index>"),
     }
     fs::write(arguments.last().unwrap(), output).unwrap();
 }

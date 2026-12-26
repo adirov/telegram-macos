@@ -136,6 +136,24 @@ fn a_run_stays_in_its_text_and_in_its_values() {
 }
 
 #[test]
+fn a_run_ends_only_between_letters() {
+    for shift in 0..40 {
+        let text = "x".repeat(shift) + &"window 😀 é漢字 ".repeat(9);
+        let mut spans = Vec::new();
+        for (offset, letter) in text.char_indices() {
+            let location = text[..offset].encode_utf16().count() as u32;
+            spans.push((location, offset));
+            assert_eq!(letter.len_utf16() == 1, accepts_run(&text, Run { location, length: 1, ..Run::default() }));
+        }
+        for &(length, offset) in &spans[1..] {
+            let run = [Run { length, ..Run::default() }];
+            let cut: Vec<_> = Text::new(&text, &run).unwrap().spans().map(|span| span.text).collect();
+            assert_eq!(cut, [&text[..offset], &text[offset..]]);
+        }
+    }
+}
+
+#[test]
 fn an_attachment_has_a_file_name_and_a_size_within_limits() {
     let accepts = |filename: &str, data: &[u8]| {
         let attachment = Some(Attachment { data, filename, preview: None });
