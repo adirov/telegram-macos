@@ -1,7 +1,8 @@
+#[path = "../../document-text/tests/common/mod.rs"]
 mod common;
 
 use common::{Case, Random, compare};
-use telegram_document_text::{CodePage, Order, utf8, utf16};
+use telegram_encodings::{CodePage, Order, utf8, utf16};
 
 const PIECES: &[&str] = &[
     "a",

@@ -253,6 +253,11 @@ impl CodePage {
         }
     }
 
+    pub(crate) fn pair(self, lead: u8, trail: u8) -> Option<char> {
+        let Page::Wide(page) = self.0 else { return None };
+        char::from_u32(page.pair(lead, trail).into()).filter(|&letter| letter != char::REPLACEMENT_CHARACTER)
+    }
+
     pub fn decode(self, bytes: &[u8], text: &mut Vec<u8>) {
         match self.0 {
             Page::Utf8 => text.extend_from_slice(String::from_utf8_lossy(bytes).as_bytes()),
