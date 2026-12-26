@@ -4,7 +4,7 @@
 # Works only in ~/stars-pages-check-1, which must not exist yet. Starts nothing on GitHub.
 set -eo pipefail
 export RUSTUP_AUTO_INSTALL=0
-HASH=adae3009bab072c481a54303f5742a15c2e9cfb4
+HASH=4929b73a083dad9932de87d305549a8fff26d91f
 LOOM=41ba261d763b173e0c5110789619662f8da9e50d
 for tool in git python3 gcc pkg-config swift cargo; do command -v $tool > /dev/null || { echo "missing: $tool"; exit 1; }; done
 for library in alsa zlib; do pkg-config --exists $library || { echo "missing: the $library headers"; exit 1; }; done
