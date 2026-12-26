@@ -86,8 +86,9 @@ fn joins(label: &str, place: usize, letters: &[Letter]) -> bool {
 pub(crate) fn checked(label: &str) -> Option<Directions> {
     let letters = label.chars().map(Letter::of).collect::<Option<Vec<_>>>()?;
     let starts_with_a_mark = matches!(letters.first()?.direction, Direction::Mark | Direction::LeftMark);
+    let third_and_fourth = label.encode_utf16().skip(2).take(2);
     let has_wrong_hyphens =
-        label.starts_with('-') || label.ends_with('-') || label.chars().skip(2).take(2).eq(['-', '-']);
+        label.starts_with('-') || label.ends_with('-') || third_and_fourth.eq([b'-'.into(), b'-'.into()]);
     let mut joiners = label.chars().enumerate().filter(|(_, sign)| matches!(*sign, NON_JOINER | JOINER));
     let is_valid = !starts_with_a_mark && !has_wrong_hyphens && joiners.all(|(place, _)| joins(label, place, &letters));
     is_valid.then(|| directions(&letters))
