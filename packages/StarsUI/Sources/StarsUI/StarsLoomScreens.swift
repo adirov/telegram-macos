@@ -3,10 +3,12 @@ import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import SwiftSignalKit
 import TelegramMedia
@@ -26,7 +28,7 @@ extension LoomCall {
     }
 }
 
-public final class GiftModelBuilder: LoomBoundLibrary {
+public final class GiftModelBuilder: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol, gift: StarGift, images: UniqueGiftLoomImages
     private let fetches = MetaDisposable(), models = LoomStickerFiles()
 
@@ -55,19 +57,27 @@ public final class GiftModelBuilder: LoomBoundLibrary {
 
     public func attach(_ screen: LoomScreenController) {
         images.onHeaderReady = { [weak screen] name in _ = screen?.handle("backdropReady", [.string(name)]) }
-        _ = screen.hostObject("giftUpgrade") {
-            GiftUpgradePreview(id: gift.giftId) { [self, files = screen.stickerFiles] attributes in
-                let jobs = DisposableSet()
-                fetches.set(jobs)
-                for attribute in attributes {
-                    guard let file = attribute.file else { continue }
-                    files.register(file)
-                    if case .model = attribute { models.register(file) }
-                    if case .pattern = attribute { images.registerPattern(.file(file)) }
-                    jobs.add(freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).startStandalone())
-                }
-                return true
-            }
+    }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .giftVariants(id) = read.fields else { return nil }
+        emit(LoomAppDataUpdate(["ready": true, "isLoading": true, "attributes": []]))
+        return (context.engine.payments.getStarGiftUpgradeAttributes(giftId: Int64(id)) |> deliverOnMainQueue).start(next: { [self] attributes in
+            guard let attributes, Int64(id) == gift.giftId else { return }
+            fetch(attributes, call.ownerScreen?.stickerFiles)
+            emit(LoomAppDataUpdate(["ready": true, "isLoading": false, "attributes": .list(attributes.map(LoomAppDataAccountBackend.variant))]))
+        }).dispose
+    }
+
+    private func fetch(_ attributes: [StarGift.UniqueGift.Attribute], _ files: LoomStickerFiles?) {
+        let jobs = DisposableSet()
+        fetches.set(jobs)
+        for attribute in attributes {
+            guard let file = attribute.file else { continue }
+            files?.register(file)
+            if case .model = attribute { models.register(file) }
+            if case .pattern = attribute { images.registerPattern(.file(file)) }
+            jobs.add(freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).startStandalone())
         }
     }
 

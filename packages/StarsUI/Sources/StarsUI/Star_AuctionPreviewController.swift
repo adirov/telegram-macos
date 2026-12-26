@@ -1,12 +1,14 @@
 import PlatformServices
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 
 public func openGiftAuctionPreview(_ gift: StarGift, context: any AccountContextProtocol, preparesSelfGift: Bool = false, window: PlatformWindow, onResult: @escaping (Value) -> Void) {
     var prepared: LoomScreenModal?
-    let preview = GiftUpgradePreview(id: gift.giftId) { attributes in
+    let preview = GiftUpgradePreview(id: gift.giftId, context: context) { attributes in
         prepared = giftSelfAuction(gift, attributes, context: context)
         return prepared != nil
     }
@@ -16,17 +18,20 @@ public func openGiftAuctionPreview(_ gift: StarGift, context: any AccountContext
     })
 }
 
-public final class GiftUpgradePreview: LoomScreenLibrary {
-    private let fixedId: Int64?
-    private(set) var auction: GiftAuctionContext?
-    public var id: Int64? { fixedId ?? auction?.gift.giftId }
-    public func select(_ auction: GiftAuctionContext) {
-        if fixedId == nil { self.auction = auction }
-    }
-    public let prepare: ([StarGift.UniqueGift.Attribute]) -> Bool
+func prepareGift(_ id: Int64, _ context: any AccountContextProtocol, _ call: LoomCall, _ prepare: @escaping ([StarGift.UniqueGift.Attribute]) -> Bool) {
+    call.complete(context.engine.payments.getStarGiftUpgradeAttributes(giftId: id), value: { .bool($0.map(prepare) ?? false) })
+}
 
-    init(id: Int64? = nil, prepare: @escaping ([StarGift.UniqueGift.Attribute]) -> Bool) {
-        fixedId = id
-        self.prepare = prepare
+private final class GiftUpgradePreview: LoomScreenLibrary, LoomPageBackend {
+    private let id: Int64, context: any AccountContextProtocol, prepare: ([StarGift.UniqueGift.Attribute]) -> Bool
+
+    init(id: Int64, context: any AccountContextProtocol, prepare: @escaping ([StarGift.UniqueGift.Attribute]) -> Bool) {
+        (self.id, self.context, self.prepare) = (id, context, prepare)
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .prepareGift(gift) = write.fields else { return false }
+        prepareGift(Int64(gift), context, call) { [self] in id == Int64(gift) && prepare($0) }
+        return true
     }
 }

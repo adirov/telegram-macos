@@ -1,18 +1,20 @@
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-public final class GiftBidRequest: LoomScreenLibrary {
-    public let auction: GiftAuctionContext
-    public let gift: StarGift.Gift
-    public let invoice: (Bool, Int64) -> BotPaymentInvoiceSource
+public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
+    private let auction: GiftAuctionContext
+    private let gift: StarGift.Gift
+    private let invoice: (Bool, Int64) -> BotPaymentInvoiceSource
     private let context: any AccountContextProtocol, session = StarPurchaseSession(), images: any LoomPeerAvatarSource
 
     public init?(context: any AccountContextProtocol, auction: GiftAuctionContext, peerId: PeerId, hideName: Bool = true, text: String = "", entities: [MessageTextEntity] = []) {
@@ -47,12 +49,76 @@ public final class GiftBidRequest: LoomScreenLibrary {
         }
     }
 
-    public func purchase(_ payment: Signal<SendBotPaymentResult, SendBotPaymentFormError>) -> Signal<SendBotPaymentResult, SendBotPaymentFormError>? {
-        starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { payment })
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .bidding(custom) = read.fields else { return nil }
+        let account = context.peerId, stars = context.starsContext
+        func bidder(_ peer: Peer, _ amount: Int64, _ place: Int32, outbid: Bool = false) -> Value {
+            ["id": .peerKey(peer.id), "name": .string(peer.displayTitle), "avatar": .string(peer.id.avatarName),
+             "amount": .int(Int(amount)), "place": .int(Int(place)), "outbid": .bool(outbid)]
+        }
+        var previous: Int32?
+        if !custom { stars.load(force: true) }
+        let state = combineLatest(LoomAppDataAccountHooks.balance(stars), auction.state, appearanceSignal) |> deliverOnMainQueue
+        return state.start(next: { [gift, context] balance, latest, _ in
+            let peer = context.myPeer
+            var record: LoomRecord = ["ready": true, "finished": false, "balance": .int(Int(balance?.balance.value ?? 0)),
+                                      "giftId": .integer(gift.id), "giftTitle": .string(gift.title ?? ""), "sticker": .string(gift.file.stickerName)]
+            var peers = [peer].compactMap { $0 }
+            defer { emit(LoomAppDataUpdate(.record(record), native: LoomAppDataNatives(items: [peers, [gift.file]]))) }
+            guard let latest else { return }
+            guard case let .ongoing(_, start, _, minimum, levels, bidders, nextDrop, _, round, rounds, _, last) = latest.auctionState else {
+                record["finished"] = true
+                return
+            }
+            if !custom && previous != round { previous = round; stars.load(force: true) }
+            let my = latest.myState, size = gift.auctionGiftsPerRound ?? 0
+            if let peer {
+                record["me"] = bidder(peer, 0, 0)
+                if let amount = my.bidAmount, my.bidDate != nil, let rank = latest.place { record["mine"] = bidder(peer, amount, rank, outbid: rank > size) }
+            }
+            record["levels"] = .list(levels.map { ["amount": .integer($0.amount), "position": .integer($0.position), "date": .integer($0.date)] })
+            record["top"] = .list(bidders.prefix(3).enumerated().map { index, peer in
+                let position = Int32(index + 1)
+                peers.append(peer._asPeer())
+                return bidder(peer._asPeer(), levels.first { $0.position == position }?.amount ?? 0, position)
+            })
+            record = record.merging(["round": .integer(round), "rounds": .integer(rounds), "dropSize": .integer(size), "start": .integer(start),
+                "giftStart": .integer(gift.auctionStartDate ?? 0), "nextDrop": .integer(nextDrop), "timeDifference": .double(context.timeDifference),
+                "lastGift": .integer(last), "minimum": .integer(minimum), "myMinimum": .integer(my.minBidAmount ?? minimum),
+                "myBid": .integer(my.bidAmount ?? 0), "bidDate": .optionalInt(my.bidDate), "accountPeer": .peerKey(account),
+                "acquired": .integer(my.acquiredCount), "winningMinimum": .optionalInt(levels.first { $0.position == size }?.amount)])
+        }).dispose
     }
 
-    public func failure(_ error: SendBotPaymentFormError) -> Value {
-        let failure = StarsPaymentFormFailure(error).auctionArguments
-        return ["key": failure[0], "message": failure[1]]
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .submitBid(amount) = write.fields else { return false }
+        if amount > 0 { submit(Int64(amount), call) } else { call.fail("invalid") }
+        return true
+    }
+
+    private func submit(_ amount: Int64, _ call: LoomCall) {
+        let payments = context.engine.payments, stars = context.starsContext
+        let payment = auction.state |> take(1) |> castError(SendBotPaymentFormError.self) |> mapToSignal { [invoice] current -> Signal<SendBotPaymentResult, SendBotPaymentFormError> in
+            guard let current, case .ongoing = current.auctionState else { return .fail(.generic) }
+            let source = invoice(current.myState.bidAmount != nil, amount)
+            return payments.fetchBotPaymentForm(source: source, themeParams: nil) |> mapError { error -> SendBotPaymentFormError in
+                switch error {
+                case .disallowedStarGift: return .disallowedStarGift
+                case .starGiftUserLimit: return .starGiftUserLimit
+                default: return .generic
+                }
+            } |> mapToSignal { payments.sendStarsPaymentForm(formId: $0.id, source: source) }
+        }
+        guard let purchase = starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { payment }) else { return call.fail("busy") }
+        call.waiveTimeout()
+        var replied = false
+        call.onCancel((purchase |> deliverOnMainQueue).start(next: { _ in
+            replied = true
+            stars.load(force: true)
+            call.reply(.null)
+        }, error: {
+            let failure = StarsPaymentFormFailure($0).auctionArguments
+            call.fail(["key": failure[0], "message": failure[1]])
+        }, completed: { if !replied { call.fail(["key": "UnknownError"]) } }).dispose)
     }
 }

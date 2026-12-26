@@ -3,21 +3,23 @@ import AppAnalytics
 import InputDataUI
 import Localization
 import LoomCore
+import LoomTelegramAPI
 import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 
-public final class StarInvoice: LoomBoundLibrary {
+public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
     private let images: any LoomPeerAvatarSource
     private let context: any AccountContextProtocol
-    public let source: BotPaymentInvoiceSource
+    private let source: BotPaymentInvoiceSource
     let origin: AnalyticsContext
     private let count: Int64
-    public let fields: LoomRecord
-    public let subscription: (Int64?, EnginePeer)?
+    private let fields: LoomRecord
+    private let subscription: (Int64?, EnginePeer)?
     private let session = StarPurchaseSession()
     private var peer: EnginePeer?
     private var balance: Int64?
@@ -82,16 +84,38 @@ public final class StarInvoice: LoomBoundLibrary {
         screen.onPublish = { [session] _ in _ = session.close() }
     }
 
-    public func load(_ form: Signal<BotPaymentForm, BotPaymentFormRequestError>) -> Signal<BotPaymentForm, BotPaymentFormRequestError> {
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .starsInvoice else { return nil }
         context.starsContext.load(force: true)
-        return origin.preservingPresentation(form)
+        return combineLatest(queue: .mainQueue(), merchant, LoomAppDataAccountHooks.balance(context.starsContext)).start(next: { [self] details, stars in
+            let (id, peer) = details, (key, revision) = bind(id, peer, stars?.balance.value)
+            guard id != nil else { return emit(LoomAppDataUpdate(["unavailable": true])) }
+            guard let peer, let balance = stars?.balance else { return emit(LoomAppDataUpdate(.null)) }
+            emit(LoomAppDataUpdate(.record(fields.merging(["merchant": LoomAppDataAccountBackend.peerName(peer), "balance": .integer(balance.value), "balanceNanos": .integer(balance.nanos),
+                "avatar": .string(peer.id.avatarName), "themeKey": .string(key), "localizationRevision": .int(revision)])), native: [peer._asPeer()]))
+        }).dispose
     }
 
-    public func merchant(_ id: PeerId, _ signal: Signal<EnginePeer?, NoError>) -> Signal<EnginePeer?, NoError> {
-        origin.restricting(peerId: id).preservingPresentation(signal)
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard action.operation == .payStars else { return false }
+        pay(call)
+        return true
     }
 
-    public func bind(_ formId: Int64?, _ peer: EnginePeer?, _ balance: Int64?) -> (String, Int) {
+    private var merchant: Signal<(Int64?, EnginePeer?), NoError> {
+        if let subscription { return .single(subscription) }
+        let form = origin.preservingPresentation(context.engine.payments.fetchBotPaymentForm(source: source, themeParams: nil))
+        |> map { Optional($0) } |> `catch` { _ -> Signal<BotPaymentForm?, NoError> in .single(nil) }
+        return form |> then(.single(nil)) |> take(1) |> mapToSignal { [source, origin, engine = context.engine] form -> Signal<(Int64?, EnginePeer?), NoError> in
+            let id: PeerId
+            if let bot = form?.paymentBotId { id = bot }
+            else if form != nil, case let .message(message) = source { id = message.peerId } else { return .single((nil, nil)) }
+            let peer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
+            return origin.restricting(peerId: id).preservingPresentation(peer) |> map { (form?.id, $0) }
+        }
+    }
+
+    private func bind(_ formId: Int64?, _ peer: EnginePeer?, _ balance: Int64?) -> (String, Int) {
         let language = appCurrentLanguage
         if localization !== language {
             localization = language
@@ -139,7 +163,7 @@ public final class StarInvoice: LoomBoundLibrary {
         LoomScreens.present(topUp, for: call.window(in: context))
     }
 
-    public func pay(_ call: LoomCall, _ submit: (Int64) -> Signal<SendBotPaymentResult, SendBotPaymentFormError>) {
+    private func pay(_ call: LoomCall) {
         guard let peer, let balance, count <= balance, let formId, let attempt = session.begin(), session.markPaying(attempt) else {
             call.send("payment", [["status": "idle"]])
             return
@@ -157,7 +181,7 @@ public final class StarInvoice: LoomBoundLibrary {
             reply(["status": "failed", "reason": .string(failure?.code ?? "paymentFailed"), "message": .string(failure?.serverMessage ?? "")])
             if !self.session.isOpen { self.complete(.failed) }
         }
-        _ = origin.preservingPresentation(submit(formId) |> take(1) |> deliverOnMainQueue).startStandalone(next: { result in
+        _ = origin.preservingPresentation(context.engine.payments.sendStarsPaymentForm(formId: formId, source: source) |> take(1) |> deliverOnMainQueue).startStandalone(next: { result in
             guard case let .done(receipt, destination, _) = result else { return failed(nil) }
             guard self.session.finish(attempt, paid: true) else { return }
             var delivery = origin

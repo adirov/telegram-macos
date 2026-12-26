@@ -1,12 +1,14 @@
+import AppAnalytics
 import AppWiring
 import AvatarEditorUI
 import FeatureNavigation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SettingsUI
-import StarsUI
+@testable import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -55,7 +57,37 @@ final class SettingsWiringTests: WiringTestCase {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumLimit) && AppActions.isRegistered(.featureShowFileLimit) && AppActions.isRegistered(.featureShowMultigift))
         XCTAssertTrue(AppActions.isRegistered(.starsOpenMarketplaceWallet) && AppActions.isRegistered(.starsSendOnchainGiftOffer) && AppActions.isRegistered(.starsGiftMoveToGiftsAction))
-        let pages: [Any.Type] = [GiftOrder.self, PaymentSheet.self, StarReceipt.self, GiftPresentation.self, GiftResaleAssets.self, GiftAlbumAssets.self, StarsScreenContext.self]
+        let pages: [Any.Type] = [GiftOrder.self, PaymentSheet.self, StarReceipt.self, GiftPresentation.self, GiftResaleAssets.self, GiftAlbumAssets.self, StarsScreenContext.self,
+                                 GiftCatalogAssets.self, GiftModelBuilder.self, GiftCraftMedia.self, GiftBidRequest.self, StarInvoice.self]
         XCTAssertTrue(pages.allSatisfy { $0 is any LoomPageBackend.Type })
+    }
+
+    func testGiftAndPaymentPagesAnswerTheirOwnRequests() throws {
+        AppHooks.install { nil }
+        let context = try account(), backend = context.loomAppData, id = context.peerId
+        let person = TelegramUser(id: id, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let leaders = [GroupCallMessagesContext.TopStarsItem(peerId: id, amount: 7, isTop: true, isMy: true, isAnonymous: false)]
+        var paid: [Int] = [], shown: [Value] = [], refused: [Value] = []
+        func page(_ name: String, state: [String: Value] = [:], _ native: [String: Any]) throws -> LoomCall {
+            let screen = try XCTUnwrap(LoomScreens.modal(name, context: context, state: state, native: native)).screen
+            screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 300))
+            screens.append(screen)
+            return LoomCall(origin: try XCTUnwrap(screen.loomView), trust: .app, token: LoomCallToken { if case let .failure(error) = $0 { refused.append(error.value) } }) { _, _ in }
+        }
+        let reaction = try page("stars.reaction", ["live": (EnginePeer(person), leaders, { paid.append($0) } as (Int) -> Void)])
+        let stop = backend.startScoped(try XCTUnwrap(LoomReadRequest(.paidReactions, [])), for: reaction) { shown.append($0.value) }
+        waitUntil("the leaders of the stream") { !shown.isEmpty }
+        stop()
+        guard case let .record(details) = shown[0], case let .record(target)? = details["target"], case let .record(leader)? = details["leaders"]?.asList?.first else { return XCTFail("\(shown)") }
+        XCTAssertEqual([target["id"], target["avatar"], leader["amount"], leader["mine"]], [.peerKey(id), .string(id.avatarName), 7, true])
+        for _ in 0 ..< 2 { backend.perform(try XCTUnwrap(LoomActionRequest(.sendPaidReaction, [1, .null, "knob"])), reaction) }
+        XCTAssertEqual(paid, [1])
+        backend.write(try XCTUnwrap(LoomWriteRequest(.giftLock, ["stars.1"])), try page("stars.gifting", state: ["peerId": .peerKey(id)], [:]))
+        backend.write(try XCTUnwrap(LoomWriteRequest(.buyPremium, [3])), try page("premium.gifting", ["order": PremiumGiftOrder(context: context, recipients: [id])]))
+        XCTAssertEqual(refused, ["cancelled", "cancelled"])
+        let shipping = try call(from: context), asked: Value = ["field": "email"]
+        _ = screens.last?.hostObject("page") { CheckoutShippingRequest(context, .slug("coffee"), asked, analytics: Analytics.shared.unresolvedContext()) }
+        _ = backend.startScoped(try XCTUnwrap(LoomReadRequest(.requestedInfo, [])), for: shipping) { shown = [$0.value] }
+        XCTAssertEqual(shown, [asked])
     }
 }
