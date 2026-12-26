@@ -7,6 +7,10 @@ name = "path-raster"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-document-text"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-export-archive"
 version = "0.1.0"
 
@@ -23,5 +27,13 @@ name = "telegram-image-blur"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-images"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-svg"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-tiff-pictures"
 version = "0.1.0"
