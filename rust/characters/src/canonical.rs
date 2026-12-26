@@ -1,5 +1,6 @@
 use crate::clusters::combining_class;
 use crate::decompositions::DECOMPOSITIONS;
+use std::borrow::Cow;
 
 const SYLLABLES: u32 = 0xAC00;
 const LEADING: u32 = 0x1100;
@@ -26,20 +27,23 @@ fn push(character: char, result: &mut Vec<char>) {
     }
 }
 
-pub fn decomposed(text: &str) -> Vec<char> {
+pub fn canonical(text: &str) -> Cow<'_, str> {
+    if text.is_ascii() {
+        return text.into();
+    }
     let mut result = Vec::with_capacity(text.len());
     text.chars().for_each(|character| push(character, &mut result));
-    let is_mark = |character: &char| combining_class(*character) != 0;
+    let is_a_mark = |character: &char| combining_class(*character) != 0;
     let mut start = 0;
-    while let Some(first) = result[start..].iter().position(is_mark) {
+    while let Some(first) = result[start..].iter().position(is_a_mark) {
         let marks = &mut result[start + first..];
-        let count = marks.iter().position(|character| !is_mark(character)).unwrap_or(marks.len());
+        let count = marks.iter().position(|character| !is_a_mark(character)).unwrap_or(marks.len());
         marks[..count].sort_by_key(|&mark| combining_class(mark));
         start += first + count;
     }
-    result
+    result.into_iter().collect()
 }
 
 pub fn is_same(left: &str, right: &str) -> bool {
-    left == right || (!(left.is_ascii() && right.is_ascii()) && decomposed(left) == decomposed(right))
+    left == right || canonical(left) == canonical(right)
 }

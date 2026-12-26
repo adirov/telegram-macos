@@ -1,4 +1,4 @@
-use telegram_characters::{cluster_end, decomposed, is_same, joins_the_last, joins_the_next};
+use telegram_characters::{canonical, cluster_end, is_same, joins_the_last, joins_the_next};
 
 #[test]
 fn texts_that_look_the_same_are_the_same() {
@@ -25,8 +25,7 @@ fn texts_that_look_the_same_are_the_same() {
 
 #[test]
 fn marks_are_sorted_between_their_letters() {
-    let sorted = decomposed("q\u{307}\u{323}x\u{323}\u{307}");
-    assert_eq!(sorted, ['q', '\u{323}', '\u{307}', 'x', '\u{323}', '\u{307}']);
+    assert_eq!(canonical("q\u{307}\u{323}x\u{323}\u{307}"), "q\u{323}\u{307}x\u{323}\u{307}");
 }
 
 #[test]

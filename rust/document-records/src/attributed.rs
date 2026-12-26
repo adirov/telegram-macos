@@ -3,8 +3,8 @@ use crate::limits::{INPUT_BYTES, LINK_BYTES, REPLY_BYTES, RUNS, SHARED_RUNS, SHA
 use crate::links::is_safe_link;
 use crate::pictures::Preview;
 use crate::records::{Record, Records, take};
+use crate::signs::holds_alone;
 use crate::units::{Place, is_within};
-use telegram_characters::{joins_the_last, joins_the_next};
 
 const MAGIC: &[u8; 8] = b"DOCTEXT\x03";
 const LEAST_RUN: usize = 12;
@@ -27,13 +27,6 @@ mod flag {
     pub(super) const ATTACHMENT: u32 = 1024;
     pub(super) const PREVIEW: u32 = 2048;
     pub(super) const MONOSPACED: u32 = 4096;
-}
-
-pub(crate) fn holds_alone(text: &str, mark: &str) -> bool {
-    text.match_indices(mark).any(|(start, mark)| {
-        let (before, after) = (text[..start].chars().next_back(), text[start + mark.len()..].chars().next());
-        !before.is_some_and(joins_the_next) && !after.is_some_and(joins_the_last)
-    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

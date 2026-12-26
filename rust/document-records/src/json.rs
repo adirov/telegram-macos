@@ -5,30 +5,28 @@ use std::str;
 const DEPTH: usize = 512;
 const LARGEST_WHOLE: f64 = 9_007_199_254_740_992.0;
 
-fn utf16(bytes: &[u8], read: fn([u8; 2]) -> u16) -> Option<Cow<'_, [u8]>> {
-    let units = bytes.as_chunks().0.iter().map(|&unit| read(unit));
-    let text: Option<String> = char::decode_utf16(units).map(Result::ok).collect();
-    text.map(|text| Cow::Owned(text.into_bytes()))
+pub(crate) fn utf16(bytes: &[u8], read: fn([u8; 2]) -> u16) -> Option<String> {
+    char::decode_utf16(bytes.as_chunks().0.iter().map(|&unit| read(unit))).map(Result::ok).collect()
 }
 
-fn utf32(bytes: &[u8], read: fn([u8; 4]) -> u32) -> Option<Cow<'_, [u8]>> {
-    let text: Option<String> = bytes.as_chunks().0.iter().map(|&value| char::from_u32(read(value))).collect();
-    text.map(|text| Cow::Owned(text.into_bytes()))
+fn utf32(bytes: &[u8], read: fn([u8; 4]) -> u32) -> Option<String> {
+    bytes.as_chunks().0.iter().map(|&value| char::from_u32(read(value))).collect()
 }
 
 pub(crate) fn utf8(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
-    match *bytes {
+    let text = match *bytes {
         [0, 0, 0xFE, 0xFF, ref rest @ ..] => utf32(rest, u32::from_be_bytes),
         [0xFE, 0xFF, 0, 0, ref rest @ ..] => utf32(rest, u32::from_le_bytes),
         [0xFE, 0xFF, ref rest @ ..] => utf16(rest, u16::from_be_bytes),
         [0xFF, 0xFE, ref rest @ ..] => utf16(rest, u16::from_le_bytes),
-        [0xEF, 0xBB, 0xBF, ref rest @ ..] => Some(Cow::Borrowed(rest)),
+        [0xEF, 0xBB, 0xBF, ref rest @ ..] => return Some(rest.into()),
         [0, 0, 0, last, ..] if last != 0 => utf32(bytes, u32::from_be_bytes),
         [first, 0, 0, 0, ..] if first != 0 => utf32(bytes, u32::from_le_bytes),
         [0, first, 0, second, ..] if first != 0 && second != 0 => utf16(bytes, u16::from_be_bytes),
         [first, 0, second, 0, ..] if first != 0 && second != 0 => utf16(bytes, u16::from_le_bytes),
-        _ => Some(Cow::Borrowed(bytes)),
-    }
+        _ => return Some(bytes.into()),
+    };
+    text.map(|text| Cow::Owned(text.into_bytes()))
 }
 
 pub(crate) struct Json<'a> {

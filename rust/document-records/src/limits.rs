@@ -15,6 +15,7 @@ pub const LINK_BYTES: usize = 8192;
 pub const CONTACT_BYTES: usize = 256 << 10;
 pub const CONTACT_REPLY_BYTES: usize = 256 << 10;
 pub const CONTACT_UNITS: usize = 32 << 10;
+pub const PHONE_UNITS: usize = 2048;
 pub const CONTACT_CARDS: usize = 16;
 pub const CONTACT_FIELDS: usize = 64;
 pub const CONTACT_FIELDS_OF_A_KIND: usize = 16;

@@ -26,6 +26,17 @@ pub enum FieldKind {
 
 impl FieldKind {
     pub const ALL: [Self; 6] = [Self::Phone, Self::Email, Self::Link, Self::Address, Self::Profile, Self::Messenger];
+
+    pub(crate) fn identifier(self) -> &'static str {
+        match self {
+            Self::Phone => "phone",
+            Self::Email => "email",
+            Self::Link => "url",
+            Self::Address => "postal",
+            Self::Profile => "social",
+            Self::Messenger => "im",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,7 +77,35 @@ pub struct Contact<'a> {
     pub fields: Vec<Field<'a>>,
 }
 
+fn owned(text: Cow<str>) -> Cow<'static, str> {
+    text.into_owned().into()
+}
+
 impl<'a> Contact<'a> {
+    pub fn into_owned(self) -> Contact<'static> {
+        let fields = self.fields.into_iter().map(|field| Field {
+            kind: field.kind,
+            label: field.label.map(owned),
+            value: owned(field.value),
+            identifier: owned(field.identifier),
+        });
+        Contact {
+            given_name: owned(self.given_name),
+            family_name: owned(self.family_name),
+            middle_name: owned(self.middle_name),
+            name_prefix: owned(self.name_prefix),
+            name_suffix: owned(self.name_suffix),
+            organization: owned(self.organization),
+            job_title: owned(self.job_title),
+            birthday: self.birthday,
+            fields: fields.collect(),
+        }
+    }
+
+    pub(crate) fn set_names(&mut self, names: [Cow<'a, str>; 5]) {
+        [self.name_prefix, self.given_name, self.middle_name, self.family_name, self.name_suffix] = names;
+    }
+
     fn names(&self) -> [&str; NAMES] {
         [
             &self.given_name,

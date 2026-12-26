@@ -2,6 +2,7 @@
 
 mod attributed;
 mod bytes;
+mod card;
 
 mod contact;
 mod crop;
@@ -16,10 +17,12 @@ mod messages;
 mod pages;
 mod pictures;
 mod records;
+mod signs;
 mod units;
 mod wallpaper;
 
 pub use attributed::{Attachment, Run, Runs, Span, Spans, Text};
+pub use card::{cards, contact};
 pub use contact::{Birthday, Contact, Field, FieldKind};
 pub use crop::{Crop, Subject, crop};
 pub use inline::{Entities, Entity, Inline, Style};

@@ -15,6 +15,7 @@ name = "telegram-document-records"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-legacy-charsets",
 ]
 
 [[package]]
@@ -30,6 +31,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-image-blur"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-legacy-charsets"
 version = "0.1.0"
 
 [[package]]
