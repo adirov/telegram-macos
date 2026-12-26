@@ -570,13 +570,18 @@ def compare(swift, rust, path):
     return len(different)
 
 
+def measured(program, path, index):
+    result = subprocess.run([str(program), "time", str(path), str(index)], check=True, stdout=subprocess.PIPE)
+    least, _, memory = map(int, result.stdout.split())
+    return least / 1000, memory
+
+
 def print_times(swift, rust, out):
     path, cases = out / "timed.bin", timed_cases()
     write_cases(path, [case[1:] for case in cases])
     for index, (name, _, _) in enumerate(cases):
-        command = lambda program: subprocess.run([str(program), "time", str(path), str(index)], check=True, stdout=subprocess.PIPE).stdout
-        (before, _, swift_memory), (after, _, rust_memory) = ([int(value) for value in command(program).split()] for program in (swift, rust))
-        print(f"{name}: Swift {before / 1000:,.0f} us and {swift_memory:,} KB, Rust {after / 1000:,.0f} us and {rust_memory:,} KB, {before / after:.1f} times faster")
+        (before, swift_memory), (after, rust_memory) = (measured(program, path, index) for program in (swift, rust))
+        print(f"{name}: Swift {before:,.0f} us and {swift_memory:,} KB, Rust {after:,.0f} us and {rust_memory:,} KB")
 
 
 def main():
