@@ -1,14 +1,14 @@
 #!/bin/bash
 # Ubuntu 24.04, as a normal user, with Swift 6.2.3 and Rust 1.100.0 on PATH. Installs nothing and uses no sudo.
 # Needs git, python3, gcc, pkg-config, libasound2-dev and zlib1g-dev; stops at once and says so if one is missing.
-# Works only in ~/chat-pages-check, which must not exist yet. Starts nothing on GitHub.
+# Works only in ~/chat-pages-check-2, which must not exist yet. Starts nothing on GitHub.
 set -eo pipefail
 export RUSTUP_AUTO_INSTALL=0
-HASH=66bd020f586e93e69f4aed2ecfd84135cb679604
-LOOM=4fb9f3c9496807342d10e802cbc0b94e20bfe360
+HASH=3d7733c1854757c07cb966c2c84f758db02200f1
+LOOM=9c993b7339532c0dda556461bb694fdc1280a1a4
 for tool in git python3 gcc pkg-config swift cargo; do command -v $tool > /dev/null || { echo "missing: $tool"; exit 1; }; done
 for library in alsa zlib; do pkg-config --exists $library || { echo "missing: the $library headers"; exit 1; }; done
-W=$HOME/chat-pages-check; mkdir "$W"; cd "$W"
+W=$HOME/chat-pages-check-2; mkdir "$W"; cd "$W"
 lap() { echo "== $1: exit ${2:-0} at $SECONDS s" | tee -a "$W/summary.txt"; }
 { uname -m; swift --version 2>&1 | head -2; cargo --version; python3 --version; } | tee summary.txt
 git clone -q --filter=blob:none --single-branch --branch adirov/chat-navigation-direct-2 https://github.com/adirov/telegram-macos.git repo
@@ -22,15 +22,6 @@ git -C submodules/telegram-ios -c url.https://github.com/.insteadOf=git@github.c
 echo "commit $(git rev-parse HEAD), telegram-ios $(git -C submodules/telegram-ios rev-parse HEAD)" | tee -a "$W/summary.txt"
 config=packages/ApiCredentials/Sources/ApiCredentials/Config.swift
 grep -q ownFolder $config || { sed -i 's/^public final class ApiEnvironment {$/&\n    public static var ownFolder: URL?/' $config; echo "local change: ownFolder added to $config" | tee -a "$W/summary.txt"; }
-python3 - packages/ChatUI/Tests/ChatUITests/ChatHistoryMediaModeTests.swift <<'PY'
-import sys
-p=sys.argv[1]; t=open(p).read()
-for line in ['    var lockStates: Signal<AppLockState, NoError> { lockHandler.get() }\n','    private let lockHandler = ValuePromise(AppLockState(), ignoreRepeated: true)\n']:
-    assert t.count(line)==1; t=t.replace(line,'')
-t=t.replace('lockHandler.set(','locks.set('); assert 'lockHandler' not in t
-open(p,'w').write(t)
-PY
-echo "local change: the double lockStates of loom is joined in ChatUI's tests" | tee -a "$W/summary.txt"
 export TELEGRAM_ENGINE="$W/engine" CLIENT_NATIVE_LIBRARY="$W/engine/native/target/release"
 python3 -B tools/engine/stage.py "$W/engine" > "$W/stage.log" 2>&1; lap stage
 (cd "$W/engine/native" && cargo build --release) > "$W/cargo.log" 2>&1; lap cargo
