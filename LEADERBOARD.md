@@ -47,20 +47,20 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 18057 | Legend | 234 | 130 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17222 | Legend | 813 | 130 | 3574 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 18133 | Legend | 236 | 130 | 4877 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17285 | Legend | 815 | 130 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9688 | Legend | 143 | 78 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7664 | Legend | 354 | 62 | 3431 |
-| 6 | [@vedma1337](https://github.com/vedma1337) | 7364 | Legend | 179 | 46 | 1923 |
+| 6 | [@vedma1337](https://github.com/vedma1337) | 7417 | Legend | 181 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
-| 9 | [@amrual](https://github.com/amrual) | 4184 | Legend | 57 | 14 | 2178 |
+| 9 | [@amrual](https://github.com/amrual) | 4335 | Legend | 60 | 15 | 2178 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 13 | [@scarexx](https://github.com/scarexx) | 3435 | Legend | 105 | 34 | 154 |
-| 14 | [@adirov](https://github.com/adirov) | 3380 | Legend | 54 | 29 | 413 |
+| 13 | [@adirov](https://github.com/adirov) | 3493 | Legend | 56 | 30 | 413 |
+| 14 | [@scarexx](https://github.com/scarexx) | 3473 | Legend | 106 | 34 | 154 |
 | 15 | [@shttrkk](https://github.com/shttrkk) | 3341 | Legend | 77 | 27 | 433 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3188 | Legend | 79 | 25 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3083 | Legend | 89 | 15 | 154 |
