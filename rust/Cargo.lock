@@ -7,6 +7,10 @@ name = "path-raster"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-characters"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-document-text"
 version = "0.1.0"
 dependencies = [
@@ -20,6 +24,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-formulas"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-gift-background"
