@@ -576,11 +576,16 @@ def measured(program, path, index):
     return least / 1000, memory
 
 
+def least_in_turns(programs, path, index, rounds=3):
+    turns = [[measured(program, path, index) for program in programs] for _ in range(rounds)]
+    return [tuple(map(min, zip(*of_a_program))) for of_a_program in zip(*turns)]
+
+
 def print_times(swift, rust, out):
     path, cases = out / "timed.bin", timed_cases()
     write_cases(path, [case[1:] for case in cases])
     for index, (name, _, _) in enumerate(cases):
-        (before, swift_memory), (after, rust_memory) = (measured(program, path, index) for program in (swift, rust))
+        (before, swift_memory), (after, rust_memory) = least_in_turns((swift, rust), path, index)
         print(f"{name}: Swift {before:,.0f} us and {swift_memory:,} KB, Rust {after:,.0f} us and {rust_memory:,} KB")
 
 
