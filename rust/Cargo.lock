@@ -15,12 +15,19 @@ name = "telegram-document-records"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-encodings",
  "telegram-host-names",
- "telegram-legacy-charsets",
 ]
 
 [[package]]
 name = "telegram-document-text"
+version = "0.1.0"
+dependencies = [
+ "telegram-encodings",
+]
+
+[[package]]
+name = "telegram-encodings"
 version = "0.1.0"
 
 [[package]]
@@ -47,10 +54,6 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-images"
-version = "0.1.0"
-
-[[package]]
-name = "telegram-legacy-charsets"
 version = "0.1.0"
 
 [[package]]

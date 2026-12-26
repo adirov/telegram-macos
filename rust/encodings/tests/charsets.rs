@@ -1,6 +1,6 @@
-use telegram_legacy_charsets::Charset;
+use telegram_encodings::Charset;
 
-const ANSWERS_OF_SWIFT: [(Charset, u64); 17] = [
+const ANSWERS_OF_SWIFT: [(Charset, u64); 19] = [
     (Charset::Iso8859_1, 0xDB2B_AE8C_101A_3DA5),
     (Charset::Iso8859_2, 0xFD34_093B_D19A_9234),
     (Charset::Iso8859_5, 0xC008_1875_43AB_0EAD),
@@ -14,9 +14,11 @@ const ANSWERS_OF_SWIFT: [(Charset, u64); 17] = [
     (Charset::Windows1254, 0xD82F_F705_961A_3FB0),
     (Charset::Koi8R, 0x100E_7020_9B0E_71B9),
     (Charset::Koi8U, 0x6270_BD95_0295_DE45),
-    (Charset::ShiftJis, 0xA56C_D572_7D23_CA2F),
+    (Charset::MacRoman, 0xCAAA_CD40_BD51_661D),
+    (Charset::ShiftJis, if cfg!(windows) { 0xD7DA_F68C_061C_05AD } else { 0xA56C_D572_7D23_CA2F }),
+    (Charset::EucJp, 0x8755_AF4F_1EAF_9B29),
     (Charset::Gb18030, 0x8C41_25A3_BDF0_5E63),
-    (Charset::Big5, 0xF083_CDCB_BBF0_9797),
+    (Charset::Big5, if cfg!(windows) { 0x6D87_4E36_A993_08A9 } else { 0xF083_CDCB_BBF0_9797 }),
     (Charset::EucKr, 0xE6A5_CD50_379E_4A66),
 ];
 
@@ -34,19 +36,26 @@ fn long_code(index: u32) -> [u8; 4] {
         .map(|byte| byte as u8)
 }
 
+fn hash_of_every_code(charset: Charset) -> u64 {
+    let mut hash = Hash(0xCBF2_9CE4_8422_2325);
+    for first in 0..=u8::MAX {
+        hash.add(charset, &[first]);
+        (0..=u8::MAX).for_each(|second| hash.add(charset, &[first, second]));
+    }
+    if charset == Charset::EucJp {
+        (0..=u16::MAX).for_each(|code| hash.add(charset, &[&[0x8F], &code.to_be_bytes()[..]].concat()));
+    }
+    if charset == Charset::Gb18030 {
+        (0..1_587_600).for_each(|index| hash.add(charset, &long_code(index)));
+    }
+    hash.0
+}
+
 #[test]
 fn every_code_is_read_as_swift_reads_it() {
-    for (charset, answer) in ANSWERS_OF_SWIFT {
-        let mut hash = Hash(0xCBF2_9CE4_8422_2325);
-        for first in 0..=u8::MAX {
-            hash.add(charset, &[first]);
-            (0..=u8::MAX).for_each(|second| hash.add(charset, &[first, second]));
-        }
-        if charset == Charset::Gb18030 {
-            (0..1_587_600).for_each(|index| hash.add(charset, &long_code(index)));
-        }
-        assert_eq!(hash.0, answer, "{charset:?}");
-    }
+    let answers = ANSWERS_OF_SWIFT.map(|(charset, _)| (charset, hash_of_every_code(charset)));
+    let different: Vec<_> = answers.iter().zip(&ANSWERS_OF_SWIFT).filter(|(found, answer)| found != answer).collect();
+    assert!(different.is_empty(), "{different:#X?}");
 }
 
 #[test]

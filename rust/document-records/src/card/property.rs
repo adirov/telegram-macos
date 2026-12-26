@@ -1,6 +1,6 @@
 use crate::signs::{Skip, find, is, is_alone, split, split_once, starts_with, trimmed, upper};
 use std::borrow::Cow;
-use telegram_legacy_charsets::Charset;
+use telegram_encodings::Charset;
 
 pub(crate) const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
 const CHARSETS: [(Charset, &[&str]); 19] = [
