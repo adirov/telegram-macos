@@ -48,10 +48,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18133 | Legend | 236 | 130 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17395 | Legend | 818 | 131 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17468 | Legend | 822 | 131 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9688 | Legend | 143 | 78 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
-| 5 | [@akamevsworld](https://github.com/akamevsworld) | 7664 | Legend | 354 | 62 | 3431 |
+| 5 | [@akamevsworld](https://github.com/akamevsworld) | 7679 | Legend | 355 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7517 | Legend | 189 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
@@ -59,10 +59,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 13 | [@adirov](https://github.com/adirov) | 3493 | Legend | 56 | 30 | 413 |
+| 13 | [@adirov](https://github.com/adirov) | 3568 | Legend | 57 | 31 | 413 |
 | 14 | [@scarexx](https://github.com/scarexx) | 3473 | Legend | 106 | 34 | 154 |
 | 15 | [@shttrkk](https://github.com/shttrkk) | 3366 | Legend | 78 | 27 | 433 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 3227 | Legend | 83 | 25 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 3265 | Legend | 84 | 25 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3083 | Legend | 89 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2790 | Legend | 168 | 41 | 452 |
@@ -72,7 +72,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 24 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
 | 25 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
-| 26 | [@Zebatuq](https://github.com/Zebatuq) | 2041 | Legend | 58 | 8 | 30 |
+| 26 | [@Zebatuq](https://github.com/Zebatuq) | 2079 | Legend | 59 | 8 | 30 |
 | 27 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 28 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 29 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
