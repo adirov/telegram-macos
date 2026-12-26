@@ -1108,8 +1108,7 @@ public class ChatListRowItem: ChatListRow {
             record["removeFromFolder"] = .bool(removeFilterId != nil)
             record["user"] = .bool(peer is TelegramUser)
             record["peerKind"] = .string(resolvedPeer is TelegramGroup ? "group" : channel.map { if case .broadcast = $0.info { return "broadcast" } else { return "megagroup" } } ?? "")
-            record["geo"] = .bool(channel?.flags.contains(.hasGeo) == true)
-            record["publicName"] = .bool(channel?.addressName != nil)
+            (record["geo"], record["publicName"], record["deleteMessages"]) = (.bool(channel?.flags.contains(.hasGeo) == true), .bool(channel?.addressName != nil), .bool(channel?.hasPermission(.deleteAllMessages) == true))
             record["folders"] = .list(folders)
             record["sound"] = .string(ChatListRowMenu.soundId(selectedSound))
             record["cloudSounds"] = .list((savedSounds ?? []).map { sound in
