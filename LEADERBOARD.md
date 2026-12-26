@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@amrual](https://github.com/amrual) | 4360 | Legend | 62 | 15 | 2178 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
-| 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
+| 12 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 13 | [@adirov](https://github.com/adirov) | 3568 | Legend | 57 | 31 | 413 |
 | 14 | [@scarexx](https://github.com/scarexx) | 3473 | Legend | 106 | 34 | 154 |
 | 15 | [@shttrkk](https://github.com/shttrkk) | 3366 | Legend | 78 | 27 | 433 |
@@ -71,8 +71,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2353 | Legend | 52 | 22 | 76 |
 | 23 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 24 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
-| 25 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
-| 26 | [@Zebatuq](https://github.com/Zebatuq) | 2079 | Legend | 59 | 8 | 30 |
+| 25 | [@Zebatuq](https://github.com/Zebatuq) | 2154 | Legend | 60 | 9 | 30 |
+| 26 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 27 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 28 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 29 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
