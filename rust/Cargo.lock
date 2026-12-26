@@ -38,6 +38,15 @@ name = "telegram-clipboard-pictures"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-document-records"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-encodings",
+ "telegram-host-names",
+]
+
+[[package]]
 name = "telegram-document-text"
 version = "0.1.0"
 dependencies = [
@@ -62,6 +71,13 @@ dependencies = [
 [[package]]
 name = "telegram-gift-background"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-host-names"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-image-blur"
