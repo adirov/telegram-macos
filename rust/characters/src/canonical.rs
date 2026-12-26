@@ -91,6 +91,10 @@ fn composed_syllable(first: char, second: char) -> Option<char> {
     char::from_u32(first + trailing)
 }
 
+fn ends_a_letter(character: char) -> bool {
+    joins_the_last(character) || character == '\u{16D67}'
+}
+
 pub fn composed(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         return text.into();
@@ -104,7 +108,7 @@ pub fn composed(text: &str) -> Cow<'_, str> {
             let whole = if class == 0 { composed_syllable(first, character) } else { None };
             let count = parts.len();
             parts.push(character);
-            let whole = whole.or_else(|| if joins_the_last(character) { composite(&parts) } else { None });
+            let whole = if ends_a_letter(character) { whole.or_else(|| composite(&parts)) } else { whole };
             if whole.is_some() {
                 starter = whole;
                 continue;

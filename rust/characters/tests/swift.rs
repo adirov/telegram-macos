@@ -2,7 +2,7 @@ use telegram_characters::{
     canonical, cluster_end, combining_class, composed, extends_the_last, joins_the_last, joins_the_next,
 };
 
-const LETTERS: u64 = 0x9D5F_30F1_0E07_6CD4;
+const LETTERS: u64 = 0x0AA4_A06C_B09E_EA9E;
 const TEXTS: u64 = 0xCD29_3356_A4E8_0111;
 const COMPOSED_LETTERS: u64 = 0xFB34_992E_6C96_CA06;
 const COMPOSED_TEXTS: u64 = 0x2752_B9BF_88FD_744B;
