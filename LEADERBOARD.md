@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18057 | Legend | 234 | 130 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17072 | Legend | 812 | 129 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17222 | Legend | 813 | 130 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9688 | Legend | 143 | 78 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7664 | Legend | 354 | 62 | 3431 |
@@ -60,12 +60,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 13 | [@scarexx](https://github.com/scarexx) | 3435 | Legend | 105 | 34 | 154 |
-| 14 | [@adirov](https://github.com/adirov) | 3355 | Legend | 53 | 29 | 413 |
-| 15 | [@shttrkk](https://github.com/shttrkk) | 3331 | Legend | 76 | 27 | 433 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 3163 | Legend | 77 | 25 | 57 |
-| 17 | [@vezmenov](https://github.com/vezmenov) | 3080 | Legend | 88 | 15 | 154 |
+| 14 | [@adirov](https://github.com/adirov) | 3380 | Legend | 54 | 29 | 413 |
+| 15 | [@shttrkk](https://github.com/shttrkk) | 3341 | Legend | 77 | 27 | 433 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 3188 | Legend | 79 | 25 | 57 |
+| 17 | [@vezmenov](https://github.com/vezmenov) | 3083 | Legend | 89 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
-| 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2780 | Legend | 167 | 41 | 452 |
+| 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2790 | Legend | 168 | 41 | 452 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 2469 | Legend | 124 | 6 | 214 |
 | 21 | [@null00x](https://github.com/null00x) | 2375 | Legend | 41 | 20 | 651 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2353 | Legend | 52 | 22 | 76 |
