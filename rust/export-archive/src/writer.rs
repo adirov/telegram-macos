@@ -68,9 +68,13 @@ impl Export<'_> {
         thread::scope(|scope| {
             let _stopping = Stopping(&shared);
             let (sender, results) = channel();
-            for _ in 0..threads {
+            for started in 0..threads {
                 let sender = sender.clone();
-                scope.spawn(|| write_chunks(&shared, sender));
+                match thread::Builder::new().spawn_scoped(scope, || write_chunks(&shared, sender)) {
+                    Err(error) if started == 0 => return Err(Error::io("start", &data, &error)),
+                    Err(_) => break,
+                    Ok(_) => {}
+                }
             }
             drop(sender);
             let mut writer = Writer {

@@ -54,12 +54,13 @@ pub type Written = (usize, Result<u64, Error>);
 enum Input {
     File(File),
     Memory(Arc<Vec<u8>>),
+    Closed,
 }
 
 struct Work {
     chunk: Chunk,
     input: Input,
-    output: File,
+    output: Option<File>,
     done: u64,
     written: u64,
 }
@@ -140,6 +141,9 @@ impl Lane {
         self.authenticated = if start == 0 { 0 } else { HEADER };
         self.filled = start + count;
         work.done += count as u64;
+        if work.done == work.chunk.length {
+            work.input = Input::Closed;
+        }
         Ok(false)
     }
 
@@ -156,11 +160,18 @@ impl Lane {
         if is_complete {
             self.text.extend_from_slice(b"\");\n");
         }
-        work.output.write_all(&self.text).map_err(|error| Error::io("write", &work.chunk.target, &error))?;
+        let target = &work.chunk.target;
+        let mut output = match work.output.take() {
+            Some(output) => output,
+            None => create(target)?,
+        };
+        output.write_all(&self.text).map_err(|error| Error::io("write", target, &error))?;
         work.written += self.text.len() as u64;
         self.text.clear();
         if is_complete {
-            (shared.sync)(&work.output).map_err(|error| Error::io("sync", &work.chunk.target, &error))?;
+            (shared.sync)(&output).map_err(|error| Error::io("sync", target, &error))?;
+        } else {
+            work.output = Some(output);
         }
         Ok(is_complete)
     }
@@ -181,8 +192,7 @@ impl Work {
                 Input::File(file)
             }
         };
-        let output = create(&chunk.target)?;
-        Ok(Self { chunk, input, output, done: 0, written: 0 })
+        Ok(Self { chunk, input, output: None, done: 0, written: 0 })
     }
 
     fn fill(&mut self, piece: &mut [u8]) -> Result<(), Error> {
@@ -192,6 +202,7 @@ impl Work {
                 return Ok(());
             }
             Input::File(file) => file,
+            Input::Closed => return Ok(()),
         };
         let Source::File { path, .. } = &self.chunk.source else { return Ok(()) };
         file.read_exact(piece).map_err(|error| match error.kind() {

@@ -1,14 +1,15 @@
-use std::fs::{self, File};
-use std::io::Read;
+use std::fs;
+use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 use std::time::Instant;
 use telegram_export_archive::{Error, Host, Settings, write};
 
-struct System(File);
+struct System;
 
 impl Host for System {
     fn fill_random(&mut self, bytes: &mut [u8]) -> Result<(), Error> {
-        self.0.read_exact(bytes).map_err(|_| Error::RandomUnavailable(-1))
+        bytes.fill_with(|| RandomState::new().hash_one(0) as u8);
+        Ok(())
     }
 
     fn available_capacity(&mut self, _: &Path) -> Option<i64> {
@@ -33,14 +34,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let [folder, destination, iterations, rounds] = &arguments[..] else {
         return Err("a folder, a destination, the iterations of the password and the rounds".into());
     };
-    let mut host = System(File::open("/dev/urandom")?);
     let mut settings = Settings::new("bench", "Kp7=mXq2!r");
     (settings.iterations, settings.removes_source_files) = (iterations.parse()?, false);
     let before = peak();
     let mut times = Vec::new();
     for _ in 0..rounds.parse()? {
         let start = Instant::now();
-        let export = write(folder.as_ref(), destination.as_ref(), &settings, &mut host)?;
+        let export = write(folder.as_ref(), destination.as_ref(), &settings, &mut System)?;
         times.push(start.elapsed().as_millis());
         fs::remove_dir_all(export)?;
     }
