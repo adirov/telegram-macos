@@ -78,10 +78,10 @@ component NightToggle(on) {
 VStack(spacing: 0, alignment: .leading) {
     ZStack(alignment: .topLeading) {
         ZStack {
-            if !data.hasPhoto {
+            if data.avatar == nil {
                 Circle().background(.accent).frame(width: 53, height: 53)
                 Text(data.initials ?? substring(data.name, 0, 1)).font(size: 20, weight: .semibold).color(.accentText)
-            } else { Image("skin.avatar").frame(width: 53, height: 53) }
+            } else { Image(data.avatar).frame(width: 53, height: 53) }
         }.frame(width: 53, height: 53).margin(leading: 26, top: 22)
             .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1).onTap { if switchable() { expanded = !expanded } else { skin.open("profile") } }.id("avatar").accessibility(l10n("AccountSettings.MyProfile"), role: "button")
         HStack(spacing: 4) {

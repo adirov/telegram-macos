@@ -73,7 +73,7 @@ final class SkinDrawer {
                 }
                 update(["canAdd": .bool(picker.canAdd), "accounts": .list(choices), "current": .string(String(context.account.id.int64)),
                         "name": .string(self.peer?.displayTitle ?? ""), "username": .string(self.peer?.username ?? ""),
-                        "hasPhoto": .bool(self.peer?.photo.isEmpty == false),
+                        "avatar": .string("skin.avatar"),
                         "premium": .bool(self.peer?.isPremium == true), "status": .bool(self.peer?.emojiStatus != nil),
                         "night": .bool(appearance.presentation.colors.isDark), "news": .bool(TelegramSkins.hasNews?(context) == true),
                         "version": .string(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")])
