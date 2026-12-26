@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use telegram_characters::{extends_the_last, joins_the_next};
 
 const BLOCK: usize = 32;
-const UNREAD: [&str; 4] = ["PHOTO", "LOGO", "SOUND", "KEY"];
+const UNREAD: [&str; 5] = ["PHOTO", "LOGO", "SOUND", "KEY", "NOTE"];
 
 #[derive(Default)]
 struct Line<'a> {

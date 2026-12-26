@@ -91,8 +91,8 @@ fn composed_syllable(first: char, second: char) -> Option<char> {
     char::from_u32(first + trailing)
 }
 
-fn ends_a_letter(character: char) -> bool {
-    joins_the_last(character) || character == '\u{16D67}'
+pub fn follows_a_part(character: char) -> bool {
+    joins_the_last(character) || matches!(character, '\u{1161}'..='\u{11C2}' | '\u{16D67}')
 }
 
 pub fn composed(text: &str) -> Cow<'_, str> {
@@ -105,10 +105,10 @@ pub fn composed(text: &str) -> Cow<'_, str> {
     for character in canonical(text).chars() {
         let class = combining_class(character);
         if let Some(first) = starter.filter(|_| marks.is_empty() || last_class < class) {
-            let whole = if class == 0 { composed_syllable(first, character) } else { None };
             let count = parts.len();
             parts.push(character);
-            let whole = if ends_a_letter(character) { whole.or_else(|| composite(&parts)) } else { whole };
+            let find_whole = || composed_syllable(first, character).or_else(|| composite(&parts));
+            let whole = if follows_a_part(character) { find_whole() } else { None };
             if whole.is_some() {
                 starter = whole;
                 continue;

@@ -1,7 +1,7 @@
 use crate::labels::{Letter, checked};
 use crate::mappings::{CAPITALS_IN_PAIRS, MAPPINGS, RUNS};
 use crate::punycode::{decoded, encoded};
-use telegram_characters::{canonical, composed};
+use telegram_characters::{canonical, composed, follows_a_part};
 
 const NAME_UNITS: usize = 2048;
 const NAME_BYTES: usize = 253;
@@ -45,6 +45,7 @@ fn replaced(character: char) -> Option<char> {
 
 fn mapped(name: &str) -> Option<String> {
     let mut result = String::with_capacity(name.len());
+    let mut has_parts = false;
     for character in name.chars() {
         if character.is_ascii() {
             result.push(character.to_ascii_lowercase());
@@ -55,12 +56,15 @@ fn mapped(name: &str) -> Option<String> {
         } else if !is_ignored(character) {
             let start = result.len();
             result.push(character);
-            if Letter::of(character).is_none() && canonical(&result[start..]) == result[start..] {
-                return None;
+            if Letter::of(character).is_none() {
+                has_parts = true;
+                if canonical(&result[start..]) == result[start..] {
+                    return None;
+                }
             }
         }
     }
-    Some(composed(&result).into_owned())
+    if has_parts || result.contains(follows_a_part) { Some(composed(&result).into_owned()) } else { Some(result) }
 }
 
 fn text_of(code: &str) -> Option<String> {

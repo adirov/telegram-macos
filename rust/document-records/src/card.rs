@@ -116,7 +116,7 @@ struct Reading<'a> {
 
 fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
     let mut version = OLD_VERSION;
-    let (mut properties, mut labels) = (Vec::new(), HashMap::new());
+    let (mut properties, mut labels) = (Vec::with_capacity(lines.len()), HashMap::new());
     for property in lines.iter().filter_map(|line| Property::read(line)) {
         match (&*property.name, property.group) {
             ("VERSION", _) => version = property.value,
