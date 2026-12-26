@@ -18,6 +18,7 @@ pub(crate) enum Property {
     ClosedSyllable,
 }
 
+#[inline]
 fn find(character: char) -> (Property, u8) {
     let value = u32::from(character);
     match RANGES.get(RANGES.partition_point(|range| range.1 < value)) {
@@ -26,6 +27,7 @@ fn find(character: char) -> (Property, u8) {
     }
 }
 
+#[inline]
 fn property(character: char) -> Property {
     match u32::from(character) {
         0x20..=0x7E | 0x400..=0x482 | 0x61D..=0x64A | 0x3041..=0x3096 | 0x30A1..=0x30FC | 0x3400..=0xA4CF => {
@@ -84,6 +86,7 @@ impl Context {
     }
 }
 
+#[inline]
 pub fn cluster_end(text: &str, start: usize) -> usize {
     let mut characters = text[start..].char_indices();
     let Some((_, first)) = characters.next() else { return start };
@@ -102,14 +105,17 @@ pub fn cluster_end(text: &str, start: usize) -> usize {
     text.len()
 }
 
+#[inline]
 pub fn joins_the_next(character: char) -> bool {
     property(character) == Property::Prepend
 }
 
+#[inline]
 pub fn joins_the_last(character: char) -> bool {
     matches!(property(character), Property::Extend | Property::Joiner | Property::Spacing)
 }
 
+#[inline]
 pub fn combining_class(character: char) -> u8 {
     find(character).1
 }

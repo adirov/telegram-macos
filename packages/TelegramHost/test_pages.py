@@ -307,17 +307,50 @@ final class Other {
                 lines.append("page-end")
             return program.follow(None, Pipe(*lines), batch)
 
+        report = self.page_report("abc", start)
+        self.assertIn("| Said at the start | day warning; first warning; night warning; retry warning |", report)
+        self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
+        self.assertIn("| App actions that nobody registers | `a.unset` |", report)
+
+    def page_report(self, names, start):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "pages.md"
             arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output)]
             with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
-                    patch.object(pages, "registry", return_value={name: {"id": name} for name in "abc"}), \
+                    patch.object(pages, "registry", return_value={name: {"id": name} for name in names}), \
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
                 pages.main()
-            report = output.read_text(encoding="utf-8")
-        self.assertIn("| Said at the start | day warning; first warning; night warning; retry warning |", report)
-        self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
-        self.assertIn("| App actions that nobody registers | `a.unset` |", report)
+            return output.read_text(encoding="utf-8")
+
+    def test_retry_keeps_findings_by_theme_but_compares_only_the_latest_attempt(self):
+        attempts = {"day": 0, "night": 0}
+
+        def start(program, batch):
+            attempts[program.theme] += 1
+            first = attempts[program.theme] == 1 and program.theme == "day"
+            lines = ["page-opens a"]
+            if first:
+                lines += ["page-action ui.missing", "error failed to refresh"]
+            lines += [shown("a", 0 if first else 1), "page-closed a", "page-end"]
+            return program.follow(None, Pipe(*lines), batch)
+
+        report = self.page_report("a", start)
+        self.assertEqual(attempts, {"day": 2, "night": 2})
+        self.assertIn("| `a` (day) | yes | one text: “A” |  |  | `ui.missing` | error failed to refresh |", report)
+        self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
+
+    def test_three_attempts_keep_unique_actions_and_the_first_four_sorted_errors(self):
+        attempts = iter(("b", "c", "a"))
+
+        def start(program, batch):
+            lines = ["page-opens a"]
+            if program.theme == "day":
+                key = next(attempts)
+                lines += ["page-action shared", "page-action " + key, "error d", "error z", "error " + key]
+            return program.follow(None, Pipe(*lines, shown("a"), "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start)
+        self.assertIn("| `a` (day) | yes | 2 texts |  |  | `a`, `b`, `c`, `shared` | error a; error b; error c; error d |", report)
 
     def test_the_table_separates_gaps_from_what_the_caller_gives(self):
         lines = ["page-opens a", shown("a", missing=["app.row", "account.add"]), "page-action a.unset", "page-closed a", "page-opens b", shown("b", 0, ["app.list"]), "page-closed b", "page-opens c", shown("c", 0), "page-closed c", "page-end"]
