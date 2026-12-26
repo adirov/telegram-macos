@@ -176,7 +176,7 @@ public enum LoomSkinHost {
     @discardableResult
     public static func present(_ id: String, controller: LoomScreenHost, in window: HandlerWindow) -> Bool {
         guard let route = ownPresentation(for: id) else { return false }
-        return present(route.spec, stack: [controller], screen: (controller as? LoomScreenController)?.screenId ?? id, in: window)
+        return present(route.spec, stack: [controller], screen: id, in: window)
     }
     public typealias SkinPresentationHost = (activeTab: String?, hasTab: (String) -> Bool, selectTab: (String) -> Void,
                                              selectDefaultTab: () -> Void, makeTabRoot: (String) -> LoomScreenHost?)
@@ -262,7 +262,7 @@ public enum LoomSkinHost {
             navigation.to(index: navigation.stack.count - 1)
         }
         if animated == false { navigation.controller.readyOnce() }
-        if isBox, let screen = navigation.controller as? LoomScreenController { chrome.chromeFooter = LoomSkinBoxChrome.footer(screen, box: navigation) }
+        if isBox, let screen = navigation.controller as? LoomScreenController { chrome.chromeFooter = LoomSkinBoxChrome.footer(screen, id: stack.count == 1 ? id : nil, box: navigation) }
         LoomScreens.present(navigation, for: window, style: LoomModalStyle(animation, animated: animate))
         return true
     }
@@ -355,9 +355,10 @@ public final class LoomSkinBoxChrome {
         let left = navigation.stack.count > 1 ? ModalHeaderData(image: theme.icons[.chatNavigationBack], isCloseButton: false) : nil
         return (left, ModalHeaderData(title: title, subtitle: subtitle), screen?.doneModalHeader ?? screen.flatMap(Self.menu) ?? ModalHeaderData(isCloseButton: true))
     }
-    static func footer(_ screen: LoomScreenController, box: LoomNavigationHost) -> ModalInteractions? {
-        let accept = screen.meta["button"]?.asString.map { screen.localize($0) }
-        let cancel = screen.meta["cancelButton"]?.asString.map { screen.localize($0) }
+    static func footer(_ screen: LoomScreenController, id: String?, box: LoomNavigationHost) -> ModalInteractions? {
+        let meta = (try? id.flatMap(LoomScreenRegistry.entry)?.source.document())?.meta ?? screen.meta
+        let accept = meta["button"]?.asString.map { screen.localize($0) }
+        let cancel = meta["cancelButton"]?.asString.map { screen.localize($0) }
         guard let title = accept ?? cancel else { return nil }
         let height = screen.meta["buttonHeight"]?.asDouble.flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? LoomScreens.defaultButtonHeight(screen: screen.meta["sensitive"]?.isTruthy == true ? nil : screen.screenId)
         let interactions = ModalInteractions(acceptTitle: title, accept: { [weak screen, weak box] in

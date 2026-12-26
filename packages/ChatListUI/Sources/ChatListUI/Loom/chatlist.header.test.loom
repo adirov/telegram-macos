@@ -407,3 +407,14 @@ test "a swipe takes the chat list controls away only when they are gone from vie
     set(swipe: -1)
     expect(element("header-title").exists && element("header-proxy").exists && !element("header-forum").exists)
 }
+
+test "contacts in a box keep only the search row, because the box draws the title and the buttons" {
+    let page = ["mode": "plain", "contacts": true, "single": true]
+    set(metrics: ["width": 364, "height": 492, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 1])
+    handle("configure", args: [[...page, "boxed": true]])
+    expect(!element("header-title").exists && !element("header-compose").exists)
+    expect(state("panels").navigation == 44 && state("panels").status == 0)
+    handle("configure", args: [page])
+    expect(element("header-title").exists && element("header-compose").exists)
+    expect(state("panels").navigation == 90 && state("panels").status == 50)
+}
