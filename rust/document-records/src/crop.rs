@@ -58,7 +58,7 @@ pub struct Crop {
     pub rgba: Vec<u8>,
 }
 
-fn is_seen(pixel: &[u8]) -> bool {
+fn is_seen(pixel: &[u8; 4]) -> bool {
     pixel[3] > LEAST_ALPHA
 }
 
@@ -83,10 +83,10 @@ pub fn crop(bgra: &[u8], width: u32, height: u32, bytes_per_row: usize) -> Optio
     for index in top..bottom {
         let row = row(index);
         if has_seen(&row[..left * 4]) {
-            left = row.chunks_exact(4).position(is_seen)?;
+            left = row.as_chunks().0.iter().position(is_seen)?;
         }
         if has_seen(&row[right * 4..]) {
-            right = row.chunks_exact(4).rposition(is_seen)? + 1;
+            right = row.as_chunks().0.iter().rposition(is_seen)? + 1;
         }
     }
     let (crop_width, crop_height) = (right - left, bottom - top);

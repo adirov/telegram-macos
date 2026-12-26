@@ -77,25 +77,29 @@ impl<'a> Cards<'a> {
 }
 
 impl<'a> Iterator for Cards<'a> {
-    type Item = Contact<'a>;
+    type Item = Vec<Cow<'a, str>>;
 
-    fn next(&mut self) -> Option<Contact<'a>> {
-        while !self.is_broken {
-            let start = self.lines.find(|line| !is_blank(line))?;
-            let body = if is_boundary(&start, BEGIN) { self.body() } else { None };
-            self.is_broken = body.is_none();
-            let card = body.and_then(|body| {
-                let lines = body.iter().map(|line| if let Cow::Borrowed(line) = line { Some(*line) } else { None });
-                match lines.collect::<Option<Vec<_>>>() {
-                    Some(lines) => read(&lines),
-                    None => read(&body.iter().map(|line| &**line).collect::<Vec<_>>()).map(Contact::into_owned),
-                }
-            });
-            if card.is_some() {
-                return card;
-            }
-        }
-        None
+    fn next(&mut self) -> Option<Vec<Cow<'a, str>>> {
+        let start = self.lines.find(|line| !is_blank(line)).filter(|_| !self.is_broken)?;
+        let body = if is_boundary(&start, BEGIN) { self.body() } else { None };
+        self.is_broken = body.is_none();
+        body
+    }
+}
+
+fn is_about_others(property: &Property) -> bool {
+    property.name == "VERSION" || property.name == "X-ABLABEL" && property.group.is_some()
+}
+
+fn holds_a_property(body: &[Cow<str>]) -> bool {
+    body.iter().filter_map(|line| Property::read(line)).any(|property| !is_about_others(&property))
+}
+
+fn read<'a>(body: &[Cow<'a, str>]) -> Option<Contact<'a>> {
+    let lines = body.iter().map(|line| if let Cow::Borrowed(line) = line { Some(*line) } else { None });
+    match lines.collect::<Option<Vec<_>>>() {
+        Some(lines) => read_lines(&lines),
+        None => read_lines(&body.iter().map(|line| &**line).collect::<Vec<_>>()).map(Contact::into_owned),
     }
 }
 
@@ -110,7 +114,7 @@ struct Reading<'a> {
     is_a_company: bool,
 }
 
-fn read<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
+fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
     let mut version = OLD_VERSION;
     let (mut properties, mut labels) = (Vec::new(), HashMap::new());
     for property in lines.iter().filter_map(|line| Property::read(line)) {
@@ -184,7 +188,7 @@ impl<'a> Reading<'a> {
                 self.push(FieldKind::Profile, property.rank(), service, value);
             }
             name => {
-                if let Some((service, user)) = labels::messenger(name, value(), property) {
+                if let Some((service, user)) = labels::messenger(name, value, property) {
                     self.push_messenger(property.rank(), service, user);
                 }
             }
@@ -240,13 +244,16 @@ impl<'a> Reading<'a> {
 
 fn all(text: &str) -> Option<Vec<Contact<'_>>> {
     let mut cards = Cards::new(text);
-    let contacts: Vec<_> = cards.by_ref().collect();
+    let contacts: Vec<_> = cards.by_ref().filter_map(|body| read(&body)).collect();
     (!cards.is_broken || !contacts.is_empty()).then_some(contacts)
 }
 
 fn only(text: &str, mut format_phone: impl FnMut(&str) -> Option<String>) -> Option<Contact<'_>> {
     let mut cards = Cards::new(text);
-    let mut contact = cards.next().filter(|_| cards.nth(CONTACT_CARDS - 1).is_none())?;
+    let mut contact = cards.find_map(|body| read(&body))?;
+    if cards.filter(|body| holds_a_property(body)).nth(CONTACT_CARDS - 1).is_some() {
+        return None;
+    }
     let is_too_long = |kind| contact.of_kind(kind).count() > CONTACT_FIELDS_OF_A_KIND;
     if contact.fields.len() > CONTACT_FIELDS || FieldKind::ALL.into_iter().any(is_too_long) {
         return None;

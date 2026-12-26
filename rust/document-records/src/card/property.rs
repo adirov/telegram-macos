@@ -1,8 +1,8 @@
-use crate::signs::{Skip, find, is_alone, split, split_once, starts_with, trimmed, upper};
+use crate::signs::{Skip, find, is, is_alone, split, split_once, starts_with, trimmed, upper};
 use std::borrow::Cow;
 use telegram_legacy_charsets::Charset;
 
-const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
+pub(crate) const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
 const CHARSETS: [(Charset, &[&str]); 19] = [
     (Charset::MacRoman, &["MACROMAN", "MACINTOSH"]),
     (Charset::Iso8859_1, &["ISO-8859-1", "ISO8859-1", "LATIN1"]),
@@ -30,7 +30,7 @@ pub(crate) struct Property<'a> {
     pub(crate) name: Cow<'a, str>,
     pub(crate) types: Vec<&'a str>,
     pub(crate) value: &'a str,
-    parameters: Vec<(Cow<'a, str>, &'a str)>,
+    parameters: Vec<(&'a str, &'a str)>,
 }
 
 impl<'a> Property<'a> {
@@ -49,8 +49,8 @@ impl<'a> Property<'a> {
 
     fn add(&mut self, item: &'a str) {
         let Some((name, value)) = split_once(item, b'=') else { return self.types.push(item) };
-        let (name, value) = (upper(trimmed(name)), without_quotes(trimmed(value)));
-        if name == "TYPE" {
+        let (name, value) = (trimmed(name), without_quotes(trimmed(value)));
+        if is(name, "TYPE") {
             let types = split(value, b',', Skip::Nothing).filter(|part| !part.is_empty());
             self.types.extend(types.map(trimmed));
         } else {
@@ -59,15 +59,15 @@ impl<'a> Property<'a> {
     }
 
     pub(crate) fn parameter(&self, name: &str) -> Option<&'a str> {
-        self.parameters.iter().rfind(|parameter| parameter.0 == name).map(|parameter| parameter.1)
+        self.parameters.iter().rfind(|parameter| is(parameter.0, name)).map(|parameter| parameter.1)
     }
 
     pub(crate) fn has_type(&self, name: &str) -> bool {
-        self.types.iter().any(|kind| upper(kind) == name)
+        self.types.iter().any(|kind| is(kind, name))
     }
 
     pub(crate) fn type_besides(&self, names: &[&str]) -> Option<&'a str> {
-        self.types.iter().copied().find(|kind| !names.contains(&&*upper(kind)))
+        self.types.iter().copied().find(|kind| !names.iter().any(|name| is(kind, name)))
     }
 
     pub(crate) fn rank(&self) -> u32 {
@@ -82,7 +82,7 @@ impl<'a> Property<'a> {
     }
 
     pub(crate) fn decoded(&self, version: &str) -> Cow<'a, str> {
-        let is_quoted = self.parameter("ENCODING").is_some_and(|encoding| upper(encoding) == QUOTED_PRINTABLE);
+        let is_quoted = self.parameter("ENCODING").is_some_and(|encoding| is(encoding, QUOTED_PRINTABLE));
         if !is_quoted && !self.has_type(QUOTED_PRINTABLE) {
             return self.value.strip_prefix('\u{FEFF}').unwrap_or(self.value).into();
         }
@@ -106,11 +106,9 @@ fn unquoted(value: &str) -> Vec<u8> {
             [b'=', high, low, ..] if is_alone(value, at..at + 1) => digit(high).zip(digit(low)),
             _ => None,
         };
-        match code.filter(|_| is_alone(value, at..at + 3)) {
-            Some((high, low)) => bytes.push((high << 4 | low) as u8),
-            None => bytes.push(byte),
-        }
-        at += if bytes.last() == Some(&byte) && code.is_none() { 1 } else { 3 };
+        let code = code.filter(|_| is_alone(value, at + 2..at + 3)).map(|(high, low)| (high << 4 | low) as u8);
+        bytes.push(code.unwrap_or(byte));
+        at += if code.is_some() { 3 } else { 1 };
     }
     bytes
 }

@@ -24,13 +24,15 @@ pub(crate) fn starts_with(text: &str, start: &str) -> bool {
 
 pub(crate) fn find(text: &str, sign: u8, from: usize, skip: Skip) -> Option<Range<usize>> {
     let bytes = text.as_bytes();
+    let is_a_mark = |&byte: &u8| byte == sign || matches!(byte, b'"' | b'\\' | 0xCD);
     let (mut at, mut is_quoted) = (from, false);
-    while let Some(&byte) = bytes.get(at) {
-        match byte {
+    while let Some(ahead) = bytes.get(at..)?.iter().position(is_a_mark) {
+        at += ahead;
+        match bytes[at] {
             b'"' if skip == Skip::Quoted && is_alone(text, at..at + 1) => is_quoted = !is_quoted,
             b'\\' if skip == Skip::Escaped && is_alone(text, at..at + 1) => at += 1,
             _ if is_quoted => {}
-            _ if byte == sign && is_alone(text, at..at + 1) => return Some(at..at + 1),
+            byte if byte == sign && is_alone(text, at..at + 1) => return Some(at..at + 1),
             0xCD if sign == b';' && bytes.get(at + 1) == Some(&0xBE) && is_alone(text, at..at + 2) => {
                 return Some(at..at + 2);
             }
@@ -70,6 +72,10 @@ pub(crate) fn upper(text: &str) -> Cow<'_, str> {
     }
     let is_kelvin = |character| character == '\u{212A}';
     text.chars().flat_map(char::to_uppercase).map(|sign| if is_kelvin(sign) { 'K' } else { sign }).collect()
+}
+
+pub(crate) fn is(text: &str, name: &str) -> bool {
+    if text.is_ascii() { text.eq_ignore_ascii_case(name) } else { upper(text) == name }
 }
 
 pub(crate) fn lower(text: &str) -> Cow<'_, str> {

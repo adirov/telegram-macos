@@ -1,32 +1,40 @@
-use crate::hosts::encoded;
 use crate::limits::LINK_BYTES;
 use std::borrow::Cow;
+use telegram_host_names::to_ascii;
 
 const HOST_BYTES: usize = 255;
 const SCHEMES: [&str; 3] = ["http", "https", "tg"];
 const SCHEMES_WITH_NAMES: [&str; 6] = ["http", "https", "ws", "wss", "ftp", "file"];
 
-fn is_unreserved(byte: u8) -> bool {
+const fn is_unreserved(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')
 }
 
-fn is_in_a_host(byte: u8) -> bool {
+const fn is_in_a_host(byte: u8) -> bool {
     is_unreserved(byte) || matches!(byte, b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=')
 }
 
-fn is_in_an_address(byte: u8) -> bool {
+const fn is_in_an_address(byte: u8) -> bool {
     byte == b':' || is_in_a_host(byte)
 }
 
-fn is_in_a_plain_tail(byte: u8) -> bool {
-    is_in_an_address(byte) || matches!(byte, b'@' | b'/' | b'?')
-}
+const IN_A_PLAIN_TAIL: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut byte = 0;
+    while byte < 0x80 {
+        table[byte as usize] = is_in_an_address(byte) || matches!(byte, b'@' | b'/' | b'?' | b'#');
+        byte += 1;
+    }
+    table
+};
 
 fn is_separator(character: char) -> bool {
+    if character.is_ascii() {
+        return matches!(character, '\0'..=' ' | '\u{7F}');
+    }
     matches!(
         character,
-        '\0'..='\u{20}'
-            | '\u{7F}'..='\u{A0}'
+        '\u{80}'..='\u{A0}'
             | '\u{AD}'
             | '\u{600}'..='\u{605}'
             | '\u{61C}'
@@ -58,27 +66,30 @@ fn has_name(schemes: &[&str], scheme: &str) -> bool {
 }
 
 fn are_escaped(bytes: &[u8], is_allowed: impl Fn(u8) -> bool) -> bool {
-    let mut parts = bytes.split(|&byte| byte == b'%');
-    let is_first_allowed = parts.next().is_none_or(|part| part.iter().all(|&byte| is_allowed(byte)));
-    is_first_allowed
-        && parts.all(|part| {
-            part.split_first_chunk::<2>().is_some_and(|(digits, rest)| {
-                digits.iter().all(u8::is_ascii_hexdigit) && rest.iter().all(|&byte| is_allowed(byte))
-            })
-        })
+    let mut rest = bytes;
+    while let Some(at) = rest.iter().position(|&byte| !is_allowed(byte)) {
+        rest = match rest[at..] {
+            [b'%', high, low, ref rest @ ..] if high.is_ascii_hexdigit() && low.is_ascii_hexdigit() => rest,
+            _ => return false,
+        };
+    }
+    true
 }
 
 fn is_plain_host(host: &[u8]) -> bool {
-    let is_a_letter = |byte: &u8| byte.is_ascii_lowercase();
-    let is_a_label = |label: &[u8]| match label {
-        [first, .., last] => *first != b'-' && *last != b'-',
-        [only] => *only != b'-',
-        [] => false,
+    let (mut before, mut has_a_letter) = (b'.', false);
+    let follows = |&byte: &u8| {
+        let is_expected = match byte {
+            b'a'..=b'z' | b'0'..=b'9' => true,
+            b'-' => before != b'.',
+            b'.' => !matches!(before, b'.' | b'-'),
+            _ => false,
+        };
+        has_a_letter |= byte.is_ascii_lowercase();
+        before = byte;
+        is_expected
     };
-    host.len() <= HOST_BYTES
-        && host.iter().any(is_a_letter)
-        && host.iter().all(|byte| is_a_letter(byte) || matches!(byte, b'0'..=b'9' | b'.' | b'-'))
-        && host.split(|&byte| byte == b'.').all(is_a_label)
+    host.len() <= HOST_BYTES && host.iter().all(follows) && has_a_letter && !matches!(before, b'.' | b'-')
 }
 
 pub fn is_plain_link(link: &[u8]) -> bool {
@@ -89,7 +100,7 @@ pub fn is_plain_link(link: &[u8]) -> bool {
     link.len() <= LINK_BYTES
         && is_plain_host(host)
         && tail.iter().filter(|&&byte| byte == b'#').count() <= 1
-        && are_escaped(tail, |byte| byte == b'#' || is_in_a_plain_tail(byte))
+        && are_escaped(tail, |byte| IN_A_PLAIN_TAIL[usize::from(byte)])
 }
 
 struct Url<'a> {
@@ -139,7 +150,7 @@ fn name<'a>(name: &'a str, scheme: &str) -> Option<Option<Cow<'a, str>>> {
         return (!name.starts_with('[')).then(|| unescaped(name));
     }
     let has_other_signs = name.bytes().any(|byte| byte.is_ascii() && !is_in_a_host(byte));
-    if has_other_signs { None } else { encoded(name).map(|name| Some(name.into())) }
+    if has_other_signs { None } else { to_ascii(name).map(|name| Some(name.into())) }
 }
 
 fn without_zeros(text: &str) -> Cow<'_, str> {

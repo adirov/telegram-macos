@@ -80,7 +80,7 @@ fn known_service(service: &str) -> Cow<'_, str> {
 
 pub(crate) fn messenger<'a>(
     name: &str,
-    value: Cow<'a, str>,
+    value: impl FnOnce() -> Cow<'a, str>,
     property: &Property<'a>,
 ) -> Option<(Cow<'a, str>, Cow<'a, str>)> {
     let service = match name {
@@ -93,6 +93,7 @@ pub(crate) fn messenger<'a>(
         "X-GOOGLE-TALK" => "GoogleTalk",
         "X-QQ" => "QQ",
         "IMPP" => {
+            let value = value();
             let service = match property.parameter("X-SERVICE-TYPE") {
                 Some(service) => known_service(service),
                 None => each(value.clone(), |value| {
@@ -106,5 +107,5 @@ pub(crate) fn messenger<'a>(
         }
         _ => return None,
     };
-    Some((service.into(), value))
+    Some((service.into(), value()))
 }

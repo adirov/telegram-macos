@@ -5,6 +5,7 @@ use crate::pictures::Preview;
 use crate::records::{Record, Records, take};
 use crate::signs::holds_alone;
 use crate::units::{Place, is_within};
+use telegram_characters::extends_the_last;
 
 const MAGIC: &[u8; 8] = b"DOCTEXT\x03";
 const LEAST_RUN: usize = 12;
@@ -27,6 +28,10 @@ mod flag {
     pub(super) const ATTACHMENT: u32 = 1024;
     pub(super) const PREVIEW: u32 = 2048;
     pub(super) const MONOSPACED: u32 = 4096;
+}
+
+fn has_a_file(text: &str) -> bool {
+    text.match_indices(PLACE_OF_A_FILE).any(|(start, place)| !text[start + place.len()..].starts_with(extends_the_last))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -275,7 +280,7 @@ impl<'a> Text<'a> {
         self.runs.len() <= SHARED_RUNS
             && self.runs().all(|run| run.attachment.is_none() && run.link.is_none_or(is_safe_link))
             && is_within(self.text, SHARED_TEXT_UNITS)
-            && !holds_alone(self.text, PLACE_OF_A_FILE)
+            && !has_a_file(self.text)
     }
 }
 

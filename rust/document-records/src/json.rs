@@ -3,7 +3,7 @@ use std::fmt::Write;
 use std::str;
 
 const DEPTH: usize = 512;
-const LARGEST_WHOLE: f64 = 9_007_199_254_740_992.0;
+const LEAST_PLAIN: f64 = 1e-4;
 
 pub(crate) fn utf16(bytes: &[u8], read: fn([u8; 2]) -> u16) -> Option<String> {
     char::decode_utf16(bytes.as_chunks().0.iter().map(|&unit| read(unit))).map(Result::ok).collect()
@@ -160,15 +160,16 @@ impl<'a> Json<'a> {
             [] => false,
         };
         let value = str::from_utf8(number).ok().filter(|_| is_valid)?.parse().ok()?;
-        Some((digits, value))
+        Some((number, value))
     }
 
     pub(crate) fn number(&mut self) -> Option<f64> {
         let (digits, value) = self.value()?;
-        let is_zero = |digits: &[u8]| {
-            digits.iter().take_while(|&byte| byte | 0x20 != b'e').all(|byte| matches!(byte, b'0' | b'.'))
-        };
-        (value.is_finite() && (value != 0.0 || is_zero(digits))).then_some(value)
+        let (fours, rest) = digits.as_chunks::<4>();
+        let mut signs = fours.iter().flatten().chain(rest.iter().rev());
+        let first = signs.find(|sign| matches!(sign, b'1'..=b'9' | b'e' | b'E'));
+        let is_zero = !first.is_some_and(u8::is_ascii_digit);
+        (value.is_finite() && (value != 0.0 || is_zero)).then_some(value)
     }
 
     pub(crate) fn integer(&mut self) -> Option<u32> {
@@ -256,6 +257,12 @@ fn escaped(rest: &mut &[u8]) -> Option<char> {
     })
 }
 
+fn is_between(value: f64, places: usize) -> bool {
+    let exponent = (value.to_bits() >> 52 & 0x7FF) as usize;
+    let binary_places = 1075_usize.saturating_sub(exponent + (value.to_bits() | 1 << 52).trailing_zeros() as usize);
+    binary_places == places + 1
+}
+
 #[derive(Default)]
 pub(crate) struct Printer {
     text: String,
@@ -282,14 +289,26 @@ impl Printer {
     }
 
     pub(crate) fn number(&mut self, value: f64) {
-        let is_plain = value == 0.0 || (1e-4..=LARGEST_WHOLE).contains(&value.abs());
         let start = self.text.len();
-        let _ = if is_plain { write!(self.text, "{value}") } else { write!(self.text, "{value:e}") };
-        if let Some(exponent) = self.text[start..].find('e').filter(|_| !is_plain) {
-            let power = self.text.split_off(start + exponent + 1);
-            let (sign, power) = power.strip_prefix('-').map_or(('+', &*power), |power| ('-', power));
-            let _ = write!(self.text, "{sign}{power:0>2}");
+        if value == 0.0 || value.abs() >= LEAST_PLAIN {
+            let _ = write!(self.text, "{value}");
+            let places = self.text[start..].split_once('.').map_or(0, |(_, places)| places.len());
+            if is_between(value, places) {
+                self.text.truncate(start);
+                let _ = write!(self.text, "{value:.places$}");
+            }
+            return;
         }
+        let _ = write!(self.text, "{value:e}");
+        let Some((digits, power)) = self.text[start..].split_once("e-") else { return };
+        let (count, power) = (digits.len(), power.parse().unwrap_or(0));
+        let places = digits.split_once('.').map_or(0, |(_, places)| places.len());
+        if is_between(value, places + power) {
+            self.text.truncate(start);
+            let _ = write!(self.text, "{value:.places$e}");
+        }
+        self.text.truncate(start + count);
+        let _ = write!(self.text, "e-{power:02}");
     }
 
     pub(crate) fn pair(&mut self, [first, second]: [f64; 2]) {

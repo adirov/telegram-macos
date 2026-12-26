@@ -1,8 +1,18 @@
 const BLOCK: usize = 32;
+const WORD: usize = 8;
+const EACH_BYTE: u64 = 0x0101_0101_0101_0101;
 
 fn count_block(bytes: &[u8]) -> usize {
     let is_lead = |byte: u8| u8::from(byte & 0xC0 != 0x80) + u8::from(byte >= 0xF0);
     usize::from(bytes.iter().fold(0u8, |count, &byte| count + is_lead(byte)))
+}
+
+fn count_word(word: u64) -> usize {
+    let is_high = |bit: u32| word << (7 - bit) >> 7 & EACH_BYTE;
+    let is_not_ascii = is_high(7);
+    let is_inner = is_not_ascii & !is_high(6);
+    let is_long = is_not_ascii & is_high(6) & is_high(5) & is_high(4);
+    ((EACH_BYTE - is_inner + is_long).wrapping_mul(EACH_BYTE) >> 56) as usize
 }
 
 pub(crate) fn units(text: &str) -> usize {
@@ -41,6 +51,9 @@ impl<'a> Place<'a> {
             (self.at, self.units) = (index.min(self.total), index.min(self.total));
             return self.units == index;
         }
+        if self.units == index {
+            return true;
+        }
         while let Some(block) = bytes[self.at..].first_chunk::<BLOCK>() {
             let units = self.units + count_block(block);
             if units > index {
@@ -48,11 +61,22 @@ impl<'a> Place<'a> {
             }
             (self.at, self.units) = (self.at + BLOCK, units);
         }
-        while let Some(&byte) = bytes.get(self.at)
-            && (self.units < index || byte & 0xC0 == 0x80)
-        {
-            self.units += count_block(&[byte]);
+        while let Some(word) = bytes[self.at..].first_chunk::<WORD>() {
+            let units = self.units + count_word(u64::from_le_bytes(*word));
+            if units > index {
+                break;
+            }
+            (self.at, self.units) = (self.at + WORD, units);
+        }
+        while bytes.get(self.at).is_some_and(|byte| byte & 0xC0 == 0x80) {
             self.at += 1;
+        }
+        while let Some(&lead) = bytes.get(self.at)
+            && self.units < index
+        {
+            let size = lead.leading_ones().max(1) as usize;
+            self.at += size;
+            self.units += 1 + usize::from(size == 4);
         }
         self.units == index
     }

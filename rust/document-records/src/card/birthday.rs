@@ -1,6 +1,6 @@
 use crate::card::property::Property;
 use crate::contact::Birthday;
-use crate::signs::{split_once, trimmed, upper};
+use crate::signs::{is, split_once, trimmed};
 
 const YEAR_OF_NO_YEAR: i64 = 1604;
 const LEAP_YEAR: i64 = 2000;
@@ -46,7 +46,7 @@ fn date(text: &str) -> Option<(Option<i64>, i64, i64)> {
 }
 
 pub(crate) fn birthday(value: &str, property: &Property) -> Option<Birthday> {
-    if property.parameter("VALUE").is_some_and(|kind| upper(kind) == "TEXT") {
+    if property.parameter("VALUE").is_some_and(|kind| is(kind, "TEXT")) {
         return None;
     }
     let (year, mut month, mut day) = date(trimmed(value))?;
