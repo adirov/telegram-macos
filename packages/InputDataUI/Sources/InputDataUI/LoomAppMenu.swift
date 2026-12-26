@@ -467,6 +467,7 @@ extension LoomMenuPresenter {
                 }
                 window.set(.All, nil, with: self, priority: .modal, handle)
                 window.set(.Escape, nil, with: self, priority: .supreme, handle)
+                window.set(.Tab, nil, with: self, priority: .supreme) { $0.modifiers.contains(.control) ? .rejected : handle($0) }
                 window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: self)
             }
             onShow?()
