@@ -212,8 +212,16 @@ fn unlink_folder(link: &Path) {
 #[cfg(windows)]
 fn link_folder(target: &Path, link: &Path) -> bool {
     let mut command = std::process::Command::new("cmd");
-    command.args(["/d", "/c", "mklink", "/J"]).args([link, target]);
-    command.status().is_ok_and(|status| status.success()) && fs::symlink_metadata(link).is_ok()
+    let Ok(mut child) = command.args(["/d", "/c", "mklink", "/J"]).args([link, target]).spawn() else { return false };
+    for _ in 0..100 {
+        if let Ok(Some(status)) = child.try_wait() {
+            return status.success() && fs::symlink_metadata(link).is_ok();
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    fs::symlink_metadata(link).is_ok()
 }
 
 #[cfg(windows)]

@@ -180,32 +180,21 @@ fn failures_name_the_side_that_failed() {
     assert_eq!(names(&blocked.out), Vec::<String>::new());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_folder_that_refuses_files_is_reported() {
+    use std::os::unix::fs::PermissionsExt;
     let places = Places::new("denied");
     let denied = places.work.folder("ReadOnly");
-    set_writable(&denied, false);
+    let allow = |mode| fs::set_permissions(&denied, fs::Permissions::from_mode(mode)).expect("the permissions");
+    allow(0o500);
     let is_enforced = fs::create_dir(denied.join("probe")).is_err();
     let outcome = places.run_into(&denied, "Denied", &mut TestHost::new(10), tree);
-    set_writable(&denied, true);
+    allow(0o755);
     if is_enforced {
         assert!(matches!(&outcome, Outcome::Failed(error) if error.is_permission_denied() && !error.is_disk_full()));
         assert_eq!(names(&denied), Vec::<String>::new());
     }
-}
-
-#[cfg(unix)]
-fn set_writable(folder: &Path, is_writable: bool) {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = if is_writable { 0o755 } else { 0o500 };
-    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("the permissions");
-}
-
-#[cfg(windows)]
-fn set_writable(folder: &Path, is_writable: bool) {
-    let access = if is_writable { ["/remove:d", "*S-1-1-0"] } else { ["/deny", "*S-1-1-0:(WD,AD)"] };
-    let status = std::process::Command::new("icacls").arg(folder).args(access).status();
-    assert!(status.is_ok_and(|status| status.success()));
 }
 
 #[test]

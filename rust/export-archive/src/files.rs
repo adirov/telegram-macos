@@ -363,7 +363,9 @@ mod system {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::system::native;
+    use super::{names, system::native};
+    use crate::error::Error;
+    use std::io;
     use std::path::Path;
 
     #[test]
@@ -372,5 +374,40 @@ mod tests {
         assert_eq!(native("C:/Users/Alice/./a//b/../Чат").as_deref(), Some(r"\\?\C:\Users\Alice\a\Чат"));
         assert_eq!(native("//server/share/a.txt").as_deref(), Some(r"\\?\UNC\server\share\a.txt"));
         assert_eq!(native(r"\\?\D:\a").as_deref(), Some(r"\\?\D:\a"));
+    }
+
+    #[test]
+    fn errors_have_the_codes_of_swift() {
+        let folder = Path::new("folder");
+        let error = |number| Error::io("open", folder, &io::Error::from_raw_os_error(number));
+        for (number, code) in [
+            (2, 2),
+            (3, 2),
+            (5, 13),
+            (15, 2),
+            (19, 30),
+            (21, 2),
+            (32, 16),
+            (33, 16),
+            (39, 28),
+            (53, 2),
+            (67, 2),
+            (80, 17),
+            (87, 5),
+            (112, 28),
+            (123, 22),
+            (145, 41),
+            (161, 22),
+            (183, 17),
+            (206, 38),
+            (267, 20),
+            (1295, 28),
+        ] {
+            assert_eq!(error(number), Error::code("open", folder, code), "{number}");
+        }
+        assert!(error(5).is_permission_denied() && error(19).is_permission_denied() && !error(5).is_disk_full());
+        assert!(error(112).is_disk_full() && !error(112).is_permission_denied());
+        let missing = names(&std::env::temp_dir().join("export-archive-missing")).expect_err("no folder");
+        assert_eq!(Error::io("open", folder, &missing), Error::code("open", folder, 2));
     }
 }
