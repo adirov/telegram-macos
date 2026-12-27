@@ -1,4 +1,4 @@
-use telegram_characters::{canonical, cluster_end, is_same, joins_the_last, joins_the_next};
+use telegram_characters::{canonical, cluster_end, extends_the_last, is_same, joins_the_last, joins_the_next};
 
 #[test]
 fn texts_that_look_the_same_are_the_same() {
@@ -41,4 +41,5 @@ fn a_character_can_hold_many_letters_of_unicode() {
     assert!(
         joins_the_last('\u{301}') && joins_the_last('\u{200D}') && joins_the_last('\u{903}') && !joins_the_last('a')
     );
+    assert!(extends_the_last('\u{301}') && !extends_the_last('\u{200D}') && !extends_the_last('\u{903}'));
 }
