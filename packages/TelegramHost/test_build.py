@@ -141,6 +141,47 @@ class BuildTests(unittest.TestCase):
         build.place_helpers(self.output, self.ready)
         self.assertTrue(os.access(film, os.X_OK))
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux executable in use")
+    def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
+        self.helpers()
+        film = self.output / "FilmService"
+        shutil.copy2(shutil.which("cat"), film)
+        shutil.copy2(shutil.which("true"), self.ready / "FilmService/FilmService")
+        with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+            build.place_helpers(self.output, self.ready)
+            self.assertIsNone(running.poll())
+            self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
+            self.assertEqual(running.communicate(b"old", timeout=5)[0], b"old")
+            self.assertEqual(running.returncode, 0)
+
+    def test_replacing_a_helper_leaves_other_links_to_the_previous_build_alone(self):
+        self.helpers()
+        film = self.output / "FilmService"
+        previous = self.root / "previous"
+        previous.hardlink_to(film)
+        original = film.read_bytes()
+        (self.ready / "FilmService/FilmService").write_bytes(b"new")
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(film.read_bytes(), b"new")
+        self.assertEqual(previous.read_bytes(), original)
+
+    def test_a_failed_copy_keeps_the_previous_helper_and_no_partial_files(self):
+        self.helpers()
+        before = set(self.output.iterdir())
+        film = self.output / "FilmService"
+        original = film.read_bytes()
+        (self.ready / "FilmService/FilmService").write_bytes(b"new")
+
+        def interrupt(source, target):
+            shutil.copyfile(source, target)
+            raise OSError("interrupted")
+
+        with patch.object(shutil, "copy2", side_effect=interrupt):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                build.place_helpers(self.output, self.ready)
+        self.assertEqual(film.read_bytes(), original)
+        self.assertEqual(set(self.output.iterdir()), before)
+
     def test_a_screen_builds_no_helper(self):
         self.helpers()
         self.write("packages/Screens/Sources/Screens/page.loom", "two")
@@ -234,6 +275,66 @@ class BuildTests(unittest.TestCase):
                 self.check()
             self.assertEqual(self.helpers(), ["FilmService"])
             self.assertEqual(self.helpers(), ["FilmService"])
+
+    def check_copied_directory(self):
+        docs = self.root / "packages/Loom/Sources/Interface/Docs"
+        local = docs / "build/Local Guide.md"
+        self.write(docs / "guide.md", "public")
+        self.git("add", "packages/Loom/Sources/Interface/Docs/guide.md")
+        self.git("config", "core.autocrlf", "true")
+
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Loom":
+                next(target for target in answer["targets"] if target["name"] == "Interface")["resources"] = [{"path": str(docs), "rule": {"copy": {}}}]
+            return answer
+
+        def rebuild():
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            self.helpers()
+            self.write(docs.parent / "build/notes.log", "not copied")
+            self.assertEqual(self.helpers(), [])
+            local.parent.mkdir()
+            local.write_bytes(b"draft")
+            rebuild()
+            local.unlink()
+            rebuild()
+            local.write_bytes(b"one\n")
+            rebuild()
+            local.write_bytes(b"one\r\n")
+            rebuild()
+            self.git("add", "-f", "--", str(local))
+            self.assertEqual(self.helpers(), [])
+            local.write_bytes(b"one\n")
+            rebuild()
+            local.unlink()
+            rebuild()
+            self.assertEqual(self.helpers(), [])
+
+    def test_an_ignored_file_in_a_copied_directory_is_an_input(self):
+        self.check_copied_directory()
+
+    def test_windows_tracks_ignored_files_in_copied_directories(self):
+        self.shared_windows_build()
+        self.check_copied_directory()
+
+    def test_an_ignored_resource_file_can_be_reused_until_its_contents_change(self):
+        self.write(".gitignore", "build\nbin\nlocal.txt\n")
+        asset = "packages/Films/Sources/FilmService/local.txt"
+        prefix = "x" * (256 * 1024)
+        self.write(asset, prefix + "a")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        self.write(asset, prefix + "b")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
 
     def test_declared_resources_are_inputs_even_when_stamp_leaves_out_their_extension(self):
         def describe(folder):
@@ -840,6 +941,15 @@ class BuildTests(unittest.TestCase):
         photos["targets"][1]["product_dependencies"], photos["dependencies"][1]["type"] = ["Bytes"], "sourceControl"
         with self.assertRaises(LookupError):
             sources.of(self.root / "packages/Photos", "PhotoService")
+
+    def test_cached_bundle_content_changes_invalidate_bundle_stamp(self):
+        self.shared_windows_build()
+        cached = self.ready / "bundles/Photos_PhotoCore.resources/asset.txt"
+        cached.write_text("corrupted")
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.helpers()
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
 
 
 class ResourceStagingTests(unittest.TestCase):
