@@ -199,6 +199,16 @@ final class DataWiringTests: WiringTestCase {
         stop()
     }
 
+    func testTheGiftsOfAProfileSetTheHeightOfTheirWindow() throws {
+        let context = try account(), state: [String: Value] = ["peerId": .int(Int(context.peerId.toInt64())), "directoryId": -5]
+        let page = try XCTUnwrap(LoomScreens.controller("peerinfo.media", context: context, state: state) as? LoomScreenController)
+        let gifts = try XCTUnwrap(page.sectionControllerProvider?("-5")), box = LoomNavigationHost(page, context.window)
+        XCTAssertTrue(page.sizingSection === gifts && page.barIsReal)
+        box.hidesBarChrome = true
+        page.navigationController = box
+        withExtendedLifetime(box) { XCTAssertFalse(page.barIsReal) }
+    }
+
     func testCopiedTextReachesThePasteboard() throws {
         let context = try account()
         copyPollText("An option", entities: [])
@@ -279,6 +289,13 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertEqual(made.nativeFonts["appText.medium"], theme.fonts.medium(.text))
         XCTAssertNotEqual(made.nativeFonts["appText"], made.nativeFonts["appText.medium"])
         XCTAssertNotNil(made.wallpaperProvider)
+    }
+
+    func testTheStartPageHasTheWallpaperOfTheSkin() {
+        LoomSkinHost.wallpaper = (nil, LoomSkinWallpaper(colors: ["#0E1621"], rotation: 0, pattern: false, intensity: 50)); defer { LoomSkinHost.wallpaper = nil }
+        let split = LoomSplit(frame: .zero); show(nightAccentPalette, bubbled: true)
+        WindowAppearance(split: split, pages: navigation).applyTheme()
+        XCTAssertEqual(split.wallpaper, .color(LoomTheme.rgb(0x0E1621)))
     }
 
     func testPlainGlassTakesTheBackgroundOfTheTheme() {

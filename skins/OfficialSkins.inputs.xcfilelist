@@ -181,6 +181,7 @@ $(SRCROOT)/skins/tdesktop/components/GiftNftTableFrame.loom
 $(SRCROOT)/skins/tdesktop/components/GiftNftVariantsPill.loom
 $(SRCROOT)/skins/tdesktop/components/GiftPreviewCardPanel.loom
 $(SRCROOT)/skins/tdesktop/components/GiftPreviewHeaderPill.loom
+$(SRCROOT)/skins/tdesktop/components/GiftPreviewUpgradeNote.loom
 $(SRCROOT)/skins/tdesktop/components/GiftPriceBadge.loom
 $(SRCROOT)/skins/tdesktop/components/GiftTransferHeader.loom
 $(SRCROOT)/skins/tdesktop/components/GiftingFilterSegments.loom
@@ -232,6 +233,7 @@ $(SRCROOT)/skins/tdesktop/components/MenuSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSpeedRow.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSelectionCheck.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
+$(SRCROOT)/skins/tdesktop/components/MessageShareButton.loom
 $(SRCROOT)/skins/tdesktop/components/MessageVisibilityBadge.loom
 $(SRCROOT)/skins/tdesktop/components/MiniAppPill.loom
 $(SRCROOT)/skins/tdesktop/components/ModalChromeBadge.loom

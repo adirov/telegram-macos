@@ -162,10 +162,10 @@ def native_stamps(manifests, asked=()):
 
 
 @cache
-def tracked(path, exclude=stamp.LEFT_OUT):
-    found = stamp.contents(path, exclude)
-    if not found:
-        raise OSError(f"git knows no file in {path}")
+def tracked(path, exclude=stamp.LEFT_OUT, required=frozenset()):
+    found = stamp.contents(path, exclude, required=required)
+    if not found or not required <= found.keys():
+        raise OSError(f"git could not read all inputs in {path}")
     return found
 
 
@@ -173,8 +173,12 @@ def fingerprint(sources, version, name):
     try:
         manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
-        paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
+        paths = [*manifests, *sorted(folders), *sorted(resources.difference(manifests, folders))]
+
+        def read(path):
+            return tracked(path, () if path in resources else stamp.LEFT_OUT, folders.get(path, frozenset()))
+
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
@@ -305,6 +309,20 @@ def place_windows_bundles(output, ready):
     pending.replace(record)
 
 
+def place_program(source, target):
+    if target.is_file() and not target.is_symlink():
+        old, new = target.stat(), source.stat()
+        if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
+            with source.open("rb") as ready, target.open("rb") as placed:
+                a, b = bytearray(256 * 1024), bytearray(256 * 1024)
+                while size := ready.readinto(a):
+                    if placed.readinto(b) != size or a != b:
+                        break
+                else:
+                    return
+    shutil.copy2(source, target)
+
+
 def place_helpers(output, ready):
     bundles = ready / "bundles"
     if SYSTEM == "Linux":
@@ -318,7 +336,7 @@ def place_helpers(output, ready):
         place_windows_bundles(output, ready)
     for names in HELPERS.values():
         for name in names:
-            shutil.copy2(ready / name / PROGRAM(name), output / PROGRAM(name))
+            place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
     shutil.copy2(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)
@@ -443,11 +461,11 @@ def main():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
     helpers, last = scratch / "helpers", scratch / "last-build.json"
-    before = inputs(options, engine, scratch)
-    program = None if options.test else unchanged.program(last, before)
-    if program:
-        print(f"Nothing changed since the last build\n{program}")
-        return
+    if not options.test:
+        before = inputs(options, engine, scratch)
+        if program := unchanged.program(last, before):
+            print(f"Nothing changed since the last build\n{program}")
+            return
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)

@@ -140,11 +140,7 @@ final class AuthorizedApplicationContext: NSObject {
         panes.layoutWillChange = { [weak self] in self?.splitViewDidNeedSwapToLayout(state: $0) }
         panes.bind { [weak self] in self?.appearance.turnWallpaper() }
         observeWindow(context, window: window)
-        subscriptions.add(showLimitedAccountNotices(context) { [weak context] in
-            context != nil && appDelegate?.currentContext === context
-        })
-        installShortcuts(context, window: window)
-        subscriptions.add(applyUpdateTextIfNeeded(context.account.postbox).start())
+        panes.installKeys(in: window)
         if let folders { panes.show(folders, layout: context.layout) }
         split.layout()
         panes.prepare(launchSettings.navigation)
@@ -153,7 +149,7 @@ final class AuthorizedApplicationContext: NSObject {
     }
 
     private func observeWindow(_ context: AccountContext, window: Window) {
-        context.follow(in: window)
+        context.follow(in: window) { [weak context] in context != nil && appDelegate?.currentContext === context }
         LoomPopovers.closeAll(in: context.window)
         LoomModals.closeAll(in: context.window)
         LoomMenuPresenter.closeAll()
@@ -172,14 +168,6 @@ final class AuthorizedApplicationContext: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenDidChange(_:)), name: NSWindow.didExitFullScreenNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleScaleLayout), name: LoomWindowScale.didLayout, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleSidebarWindowResize(_:)), name: NSWindow.didResizeNotification, object: window)
-    }
-
-    private func installShortcuts(_ context: AccountContext, window: Window) {
-        panes.installKeys(in: window)
-        context.sharedContext.lock.installShortcut(in: context, for: self)
-        #if DEBUG
-        window.set(handler: { _ in .invoked }, with: self, for: .Y, priority: .supreme, modifierFlags: [.command])
-        #endif
     }
 
     func setLoomPluginDock(_ content: LoomView?, peer: LoomPluginPeer?) -> Bool {

@@ -7,7 +7,6 @@ import InputDataUI
 import LoomDesktop
 import LoomSignalBridge
 import LoomUI
-import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -33,18 +32,14 @@ final class StartChatWindowsTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         _ = try LoomHostProgram([], size: TelegramStart.size)
-        let usual = Platform.current
-        addTeardownBlock {
-            LoomPresentedWindow.presenter = nil
-            Platform.install(usual)
-        }
-        Platform.install(Platform.headless())
+        addTeardownBlock { LoomPresentedWindow.presenter = nil }
         let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in })
         Self.started = start
         start.start(sample: folder.path)
         let app = try XCTUnwrap(start.app)
         XCTAssertTrue(wait { app.context != nil }, "the account is not open")
         let main = try XCTUnwrap(app.context), id = main.account.id
+        XCTAssertEqual(start.window.perform(shortcut: "lock_passcode"), .invoked)
 
         LoomPresentedWindow.presenter = nil
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
@@ -75,7 +70,9 @@ final class StartChatWindowsTests: XCTestCase {
         _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
         let isCovered = { windows.map { LoomModals.controllers(in: $0).contains { shared.lock.isLockScreen($0) } } }
         XCTAssertEqual(isCovered(), [false, false])
-        XCTAssertEqual(window.perform(shortcut: "lock_passcode"), .invoked)
+        let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil)
+        viewer.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(wait { viewer.perform(shortcut: "lock_passcode") == .invoked })
         XCTAssertTrue(wait { isCovered() == [true, true] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(isCovered())")
         XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") }, window.title)
         XCTAssertNotEqual(window.title, title)

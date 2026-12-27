@@ -6,7 +6,7 @@ import threading
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -24,7 +24,7 @@ class Pipe(queue.Queue):
 
 
 class Code:
-    def place(self, function):
+    def place(self, function, candidates=None):
         return ("caller", "ChatUI") if function == "app.row" else ("mac", "Install.swift")
 
     def natives(self, header, source):
@@ -34,16 +34,58 @@ class Code:
         return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
 
 
-def shown(name, count=2, silent=(), missing=()):
-    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": ["A"] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+def shown(name, count=2, silent=(), missing=(), text="A"):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
 
 
 class PagesTests(unittest.TestCase):
+    def test_swift_scan_prunes_package_build_and_test_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / "Example"
+            mac = root / "Telegram-Mac"
+            for folder in (package, mac):
+                for relative in ("Sources/Z.swift", "Package.swift", ".build/debug/Generated.swift", "Sources/Tests/Fake.swift"):
+                    file = folder / relative
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text(relative, encoding="utf-8")
+            with patch("os.scandir", wraps=pages.os.scandir) as scan:
+                self.assertEqual(list(pages.swift(package).values()), ["Package.swift", "Sources/Z.swift"])
+            visited = {Path(call.args[0]) for call in scan.call_args_list}
+            self.assertNotIn(package / ".build", visited)
+            self.assertNotIn(package / "Sources/Tests", visited)
+            self.assertIn("Sources/Tests/Fake.swift", pages.swift(mac).values())
+
     def test_typed_action_keys(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = {"Actions.swift": 'static var open: Self { .init("old.open") }\nstatic var get: AppAction<(Bool) -> Void, Signal<Int64?, NoError>> { .init("new.get") }'}
         code.mac = {}
         self.assertEqual(code.unset()[3], {"old.open", "new.get"})
+
+    def test_account_hook_summary_keeps_only_unassigned_defaults(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            "Account.swift": 'var open = { Self.unset("open", $0) }\nvar share = { Self.unset("share", $0) }',
+            "Wiring.swift": "account.open = show",
+        }
+        code.mac = {}
+        self.assertEqual(code.unset()[2], ["share"])
+
+    def test_hook_summary_keeps_mac_only_members_of_partially_wired_types(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            "Hooks.swift": "enum ChatHooks {}\nenum GalleryHooks {}\nenum PluginHooks {}",
+            "Wiring.swift": "ChatHooks.call = shared\nGalleryHooks.install()\nif ChatHooks.wallet == nil {}",
+        }
+        code.mac = {"Mac.swift": """ChatHooks.call = native
+ChatHooks.wallet = allowed
+ChatHooks.wallet = other
+GalleryHooks.preview = open
+PluginHooks.start = start
+PluginHooks.stop = stop
+OtherHooks.run = run"""}
+        report = pages.table({}, {}, {"day": {}}, {}, code)
+        self.assertIn("| `ChatHooks.wallet`, `GalleryHooks.preview`, `PluginHooks` |", report)
 
     def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
@@ -285,6 +327,38 @@ final class Other {
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
 
+    def test_refused_page_distinguishes_native_inputs_from_peer_ids_in_state(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let id = args.native("peerId", as: PeerId.self),
+              let peer: Peer = args.native("peer"),
+              let user = args.peer("userId") else { return nil }
+    }
+}
+"""}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        source = 'meta host = "Media.Host"'
+        self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peer`, `peerId`, `userId` from its caller")
+        source += "\nstate peer = nil\nstate userId = 0"
+        self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peerId` from its caller")
+
+    def test_refusals_scan_linked_sources_once_for_different_hosts(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = Mock(wraps={"Other.swift": "class Other {}", "Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let item = args.native("item") else { return nil }
+    }
+}
+"""})
+        self.assertEqual(code.natives({}, ""), [])
+        code.linked.values.assert_not_called()
+        self.assertEqual(code.natives({}, 'meta host = "Media.Other"'), [])
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["item"])
+        code.linked.values.assert_called_once_with()
+
     def test_only_unexplained_refusals_search_host_sources(self):
         code = Code()
         with patch.object(code, "natives", wraps=code.natives) as natives:
@@ -345,6 +419,26 @@ final class Other {
         self.assertIn("| `a` (day) | yes | one text: “A” |  |  | `ui.missing` | error failed to refresh |", report)
         self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
 
+    def test_retry_keeps_missing_functions_and_mac_text_without_reopening_matching_pages(self):
+        def start(program, batch):
+            attempts[program.theme] += 1
+            first = program.theme == "day" and attempts["day"] == 1
+            if first:
+                event = shown("a", 1, missing=["app.row", "gift.open"], text="Open Finder")
+            else:
+                event = shown("a", 0 if attempts[program.theme] < total and program.theme == "day" else 1)
+            return program.follow(None, Pipe("page-opens a", event, "page-closed a", "page-end"), batch)
+
+        for system, total in (("linux", 2), ("win32", 3)):
+            with self.subTest(system=system), patch.object(sys, "platform", system):
+                attempts = {"day": 0, "night": 0}
+                report = self.page_report("a", start)
+                self.assertEqual(attempts, {"day": total, "night": total})
+                self.assertIn("| `gift.open` | only in the Mac app: `Install.swift` | 1: `a` |", report)
+                self.assertIn("| Open Finder | 1: `a` |", report)
+                self.assertIn("| `a` (day) | yes | one text: “A” | `gift.open` | `app.row` |  |  |", report)
+                self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
+
     def test_three_attempts_keep_unique_actions_and_the_first_four_sorted_errors(self):
         attempts = iter(("b", "c", "a"))
 
@@ -367,6 +461,56 @@ final class Other {
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_function_locations_keep_exact_names_and_first_source_order(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            pages.PACKAGES / "First/A.swift": '"app.open" "app.closeAll" "app.more.open" "bare"',
+            pages.PACKAGES / "Second/B.swift": '"app.open" "app.second" "app.more"',
+            pages.PACKAGES / "Third/C.swift": '"audio.play" "audio.pause"'
+        }
+        code.others = {pages.PACKAGES / "Other/C.swift": '"app.open" "app.close"'}
+        code.mac = {Path("Install.swift"): '"app.open" "app.close" "app.mac"', Path("Later.swift"): '"app.mac"'}
+        candidates = {}
+        for name, expected in [
+            ("app.second", ("caller", "Second")), ("audio.play", ("caller", "Third")),
+            ("app.open", ("caller", "First")), ("audio.pause", ("caller", "Third")),
+            ("app.close", ("package", "Other")), ("app.mac", ("mac", "Install.swift")),
+            ("app.missing", ("nowhere", "")), ("app.more.open", ("caller", "First")),
+            ("bare", ("caller", "First")), ("app", ("nowhere", ""))
+        ]:
+            self.assertEqual(code.place(name, candidates), expected, name)
+
+    def test_table_scans_a_library_once_and_stops_at_the_last_needed_file(self):
+        visited = []
+
+        class Sources(dict):
+            def items(self):
+                for file, text in super().items():
+                    visited.append(file.name)
+                    yield file, text
+
+        code = pages.Code.__new__(pages.Code)
+        code.linked = Sources({
+            pages.PACKAGES / "UI/A.swift": '"unrelated"',
+            pages.PACKAGES / "UI/B.swift": '"app.first"',
+            pages.PACKAGES / "UI/C.swift": '"app.second"',
+            pages.PACKAGES / "UI/D.swift": '"unused"'
+        })
+        code.others = code.mac = {}
+        code.unset = Code().unset
+        day = self.follow("page-opens a", shown("a", missing=["app.first"]), "page-closed a", "page-end")[0].results
+        pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertEqual(visited, ["A.swift", "B.swift"])
+        visited.clear()
+        day["a"]["previous_missing"] = {"app.second"}
+        text = pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertIn("| `app.first`, `app.second` |", text)
+        self.assertEqual(visited, ["A.swift", "B.swift", "C.swift"])
+        code.linked.clear()
+        text = pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertIn("| `app.first` | nowhere |", text)
+        self.assertIn("| `app.second` | nowhere |", text)
+
     def test_the_table_looks_up_each_function_once_per_report(self):
         def results(extra):
             return self.follow("page-opens a", shown("a", missing=["app.row", "mac.row", "app.row", *extra]), "page-closed a",
@@ -377,7 +521,7 @@ final class Other {
         places = {"app.row": ("caller", "ChatUI"), "mac.row": ("mac", "Install.swift"),
                   "other.row": ("package", "OtherUI"), "new.row": ("nowhere", "")}
         code = Code()
-        with patch.object(code, "place", side_effect=places.__getitem__) as lookup:
+        with patch.object(code, "place", side_effect=lambda name, candidates: places[name]) as lookup:
             text = pages.table(headers, {}, runs, {}, code)
             self.assertIn("| `a` (day) | yes | 2 texts | `mac.row`, `new.row` | `app.row` |", text)
             self.assertIn("| `a` (night) | yes | 2 texts | `mac.row` | `app.row` |", text)
@@ -385,6 +529,7 @@ final class Other {
             self.assertIn("| `other.row` | `OtherUI`, which this program doesn't link | 1: `b` |", text)
             self.assertIn("| `new.row` | nowhere | 1: `a` |", text)
             self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+            self.assertTrue(all(call.args[1] is None for call in lookup.call_args_list))
             lookup.reset_mock()
             places["new.row"] = ("caller", "NewUI")
             text = pages.table(headers, {}, runs, {}, code)
@@ -513,6 +658,22 @@ final class Other {
     def test_a_page_gets_the_chat_of_the_account_that_fits(self):
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
+
+    def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
+        header = {"id": "forum.topic", "requires": ["account", "peer"]}
+        source = 'state peer = ""'
+        sample = pages.request(header, source)
+        self.assertEqual(sample["peer"], pages.GROUP)
+        self.assertEqual(sample["state"]["peer"], str(pages.GROUP))
+        boost = pages.request({"id": "boost.reassign", "requires": ["account"]}, source)
+        self.assertEqual(boost["state"]["peer"], str(pages.CHANNEL))
+        page = {"end": "refused", "log": pages.PageLog()}
+        self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
+
+    def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
+        sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")
+        self.assertEqual(sample["peer"], pages.USER)
+        self.assertNotIn("peer", sample["state"])
 
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")

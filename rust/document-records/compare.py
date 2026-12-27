@@ -17,7 +17,7 @@ suffix = ".exe" if os.name == "nt" else ""
 package = """// swift-tools-version:5.5
 import PackageDescription
 
-let package = Package(name: "Reference", targets: [
+let package = Package(name: "Reference", platforms: [.macOS("15.0")], targets: [
     .target(name: "DocumentRecords"),
     .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
     .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),

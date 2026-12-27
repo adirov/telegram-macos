@@ -1,4 +1,5 @@
 title "Telegram.NotificationSettingsViewController"
+meta titleState = "heading"
 meta analytics = "settings.notifications"
 meta ready = "prefs"
 meta readyWithoutTimeout = true
@@ -14,6 +15,7 @@ import app
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
 
+state heading = accountInfoLayout == 1 ? "AccountSettings.Notifications" : ""
 state prefs = ["loaded": false] from notifications.preferences()
 state focus = ""
 

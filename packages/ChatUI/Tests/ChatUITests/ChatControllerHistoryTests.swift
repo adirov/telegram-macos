@@ -10,6 +10,7 @@ import LoomSignalBridge
 import PlatformServices
 import LoomTelegramAPI
 @_spi(LoomBench) import LoomUI
+import NetworkPrimitives
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -27,9 +28,9 @@ private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.Cloud
 
 private let offer = ChatInterfaceState.ChannelSuggestPost(amount: .init(amount: .init(value: 10, nanos: 0), currency: .stars), date: 1_900_000_000, mode: .new)
 
-private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil) -> TelegramChannel {
+private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil, banned: TelegramChatBannedRightsFlags? = nil) -> TelegramChannel {
     func peerId(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
-    return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), linkedMonoforumId: linked.map(peerId))
+    return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), defaultBannedRights: banned.map { .init(flags: $0, untilDate: .max) }, linkedMonoforumId: linked.map(peerId))
 }
 
 private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
@@ -817,7 +818,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testAnInlineResultClearsItsQueryAndLeavesTheForward() throws {
+    func testAnInlineResultClearsItsQueryAndLeavesTheForwardUntilItsMessageIsGone() throws {
         let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         let result = ChatContextResult.externalReference(.init(queryId: 1, id: "cat", type: "article", title: "Cat", description: nil, url: nil, content: nil, thumbnail: nil,
@@ -829,6 +830,22 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.text, "")
         XCTAssertEqual(chat.savedText(in: anna), "")
         XCTAssertEqual(chat.forwards, [forwarded])
+        func id(_ id: Int32) -> MessageId { MessageId(peerId: anna.id, namespace: cloud, id: id) }
+        chat.context.myPeer = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
+        chat.type("abc", forwarding: [forwarded, id(6)], replyingTo: id(40), in: anna)
+        chat.add([message(40, in: anna)])
+        for (gone, left) in [(5, [40, 6]), (40, [nil, 6]), (6, [nil])] as [(Int32, [Int32?])] {
+            chat.delete(anna, [gone])
+            XCTAssertTrue(chat.reach { chat.text == "abc" && chat.state.interfaceState.composerMessageIds.map { $0?.id } == left && chat.state.interfaceState.replyMessage?.id.id == left[0] }, "\(gone)")
+        }
+        addTeardownBlock { OfflineRequests.received = nil }
+        for (text, reply) in [("not answered", id(41)), ("not on the server", nil)] {
+            chat.type(text, replyingTo: id(41), in: anna)
+            XCTAssertEqual(chat.reach(within: 1) { chat.state.interfaceState.replyMessageId == nil }, reply == nil)
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.first?.text == text && chat.sent.first?.replyAttribute?.messageId == reply }, text)
+            OfflineRequests.received = { $0.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: ""), info: .init(timestamp: 0, networkType: 0, duration: 0)))) }
+        }
     }
 
     func testASendLeavesAnEditAndTheTextUnderIt() throws {
@@ -967,6 +984,17 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.savedText(in: secret), "def")
     }
 
+    func testALetterInTheSameLineDoesNotLayOutTheChatAgain() throws {
+        let chat = try openAnna(30), view = chat.chat.genericView
+        var layouts = 0
+        view.screenHost.onEvent = { name, _ in layouts += name == "anchor" ? 1 : 0 }
+        for letter in "letters" {
+            view.inputView.textView.inputView.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        XCTAssertEqual(chat.text, "letters")
+        XCTAssertLessThan(layouts, 14)
+    }
+
     func testTheNewestMessageStaysAboveAFieldThatANarrowWindowMakesTaller() throws {
         let chat = try openAnna(30), view = chat.chat.genericView
         func inset(width: CGFloat) -> CGFloat {
@@ -981,6 +1009,22 @@ extension ChatHistoryMediaModeTests {
         view.inputView.inputDidUpdateLayout(animated: false)
         XCTAssertEqual(chat.chat.chatInteraction.bottomInset.with { $0 }, lines)
         XCTAssertEqual(inset(width: 900), line)
+    }
+
+    func testTheChatSendsTheNextTextAfterAForwardThatCouldNotGo() throws {
+        let file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")]), files = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
+        for (text, gone, banned, sent) in [("", [5, 6], nil, []), ("abc", [5, 6], nil, ["abc"]), ("", [5], nil, ["6"]), ("", [], .banSendFiles, []), ("abc", [], .banSendFiles, ["abc"])] as [(String, [Int32], TelegramChatBannedRightsFlags?, [String])] {
+            let chat = try makeChat(), interaction = { chat.chat.chatInteraction }, group = channel(71, .group(.init(flags: [])), banned: banned), label = "\(text) \(gone) \(banned != nil)"
+            chat.seed([group, anna], (1 ... 30).map { message($0, in: group, from: anna) } + [5, 6].map { message($0, in: anna, text: "\($0)", media: [file]) })
+            chat.open(group)
+            chat.type(text, forwarding: files, in: group)
+            chat.delete(anna, gone)
+            interaction().sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { !interaction().isPreparingForwardSend && chat.sent.map(\.text) == sent }, label)
+            chat.type("note", in: group)
+            interaction().sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["note"] + sent }, label)
+        }
     }
 
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {

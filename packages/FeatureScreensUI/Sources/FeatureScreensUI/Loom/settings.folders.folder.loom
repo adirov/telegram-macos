@@ -3,6 +3,9 @@ meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.Title"
 meta done = "Navigation.Done"
 meta doneState = "doneBar"
+meta button = "Modal.Save"
+meta buttonState = "doneBar"
+meta cancelButton = "Modal.Cancel"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.folders.folder"
@@ -92,7 +95,7 @@ func linkSlug(url) {
 
 func hasDraft() = !saving && data.changed
 func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
-func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : "Navigation.Done", "enabled": true, "loading": saving]
+func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : leadingFolderIcon() ? "Modal.Save" : "Navigation.Done", "enabled": true, "loading": saving]
 
 on syncData() {
     doneBar = folderBar()
@@ -164,6 +167,10 @@ on done() {
             }
         }
     }
+}
+
+on primary() {
+    emit("done")
 }
 
 on openPeer(id) {
@@ -329,7 +336,7 @@ component FolderAnimationToggle() {
     let animationTitle = l10n(nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")
     TextButtonFrame(title: animationTitle) {
         Label(animationTitle, role: "primary").lineLimit(1)
-    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 0 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
+    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 5 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
 }
 
 component FolderIconButton(size) {
@@ -404,7 +411,9 @@ SettingsPage(ready: data.ready, sections: [
                         FolderIconButton(size: 44)
                         ZStack(alignment: .topTrailing) {
                             FolderNameInput(padded: false)
-                            FolderAnimationToggle()
+                            if count(titleEntities) > 0 {
+                                FolderAnimationToggle()
+                            }
                         }.grow()
                     }.padding(leading: rowInset, top: 12, bottom: 12, trailing: rowInset).fillWidth()
                 } else {

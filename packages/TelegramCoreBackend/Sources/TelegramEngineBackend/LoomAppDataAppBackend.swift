@@ -79,8 +79,6 @@ public enum LoomAppSpeechCommand: Equatable {
     case localTranscription(onDevice: Bool, isPremium: Bool), download(String), pause(String), deleteModels
 }
 
-public typealias LoomAppLockdown = (enabled: Bool, categories: [(id: String, supported: [String], rule: String, defaultRule: String)])
-
 public struct LoomAppDataAppHooks {
     public let theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: () -> LoomAppInfo
     public let copy: (String, String, LoomCall) -> Void, liteModeChanged: () -> Void, update: Signal<LoomAppUpdate, NoError>
@@ -90,26 +88,18 @@ public struct LoomAppDataAppHooks {
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts
     public let speech: Signal<LoomAppSpeech, NoError>, speechCommand: (LoomAppSpeechCommand) -> Void
     public let passlocked: Signal<Bool, NoError>
-    public typealias Lockdown = (state: Signal<LoomAppLockdown, NoError>, enable: () -> Void, disable: (LoomCall, String, String, String) -> Void, setRule: (String, String) -> Void)
-    public let lockdown: Lockdown
-    public let confirmSlider: (dissolve: (LoomCall, String) -> Void, slide: (LoomCall, Double, Double, String) -> Void, interacting: (LoomCall, Bool) -> Void)
-    public let modelViewer: (LoomCall, String) -> Void
     public init(theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: @escaping () -> LoomAppInfo,
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
                 update: Signal<LoomAppUpdate, NoError> = .never(), updateAction: @escaping (LoomAppDataAction) -> Void = { _ in },
                 features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, shortcuts: Shortcuts = .shared,
                 systemProxy: SystemProxyFollower? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
                 speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
-                passlocked: Signal<Bool, NoError> = .single(false),
-                lockdown: Lockdown = (.never(), {}, { _, _, _, _ in }, { _, _ in }),
-                confirmSlider: (dissolve: (LoomCall, String) -> Void, slide: (LoomCall, Double, Double, String) -> Void, interacting: (LoomCall, Bool) -> Void) = ({ _, _ in }, { _, _, _, _ in }, { _, _ in }),
-                modelViewer: @escaping (LoomCall, String) -> Void = { _, _ in }) {
+                passlocked: Signal<Bool, NoError> = .single(false)) {
         (self.theme, self.locale, self.info, self.copy) = (theme, locale, info, copy)
         (self.liteModeChanged, self.update, self.updateAction) = (liteModeChanged, update, updateAction)
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
-        (self.passlocked, self.systemProxy) = (passlocked, systemProxy)
-        (self.skins, self.lockdown, self.confirmSlider, self.modelViewer) = (skins, lockdown, confirmSlider, modelViewer)
+        (self.passlocked, self.systemProxy, self.skins) = (passlocked, systemProxy, skins)
     }
 }
 
@@ -168,7 +158,6 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .speech: signal = hooks.speech |> map(Self.speechRecord)
         case .systemProxy: signal = hooks.systemProxy.map(Self.usesSystemProxy) ?? .single(.null)
         case .passlocked: signal = hooks.passlocked |> distinctUntilChanged |> map(Value.bool)
-        case .lockdown: signal = hooks.lockdown.state |> map(Self.lockdownRecord)
         case .update:
             signal = hooks.update |> distinctUntilChanged |> map { u in
                 LoomAppData.appUpdate(critical: u.critical, store: u.store, status: u.status, error: u.error, downloadedBytes: u.downloadedBytes, totalBytes: u.totalBytes, version: u.version, text: u.text)
@@ -192,7 +181,6 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .manageSkin(let inputAction, let inputId, let inputName): hooks.skins.manage(call, inputAction, inputId, inputName)
         case .activateApp: Platform.current.application.activate(ignoringOtherApps: true)
         case .replayMedia(let inputId): (hostObject("playback." + inputId, call) as? any LoomPlaybackSlot)?.replay()
-        case .openModel, .showModelInFinder, .saveModelAs: hooks.modelViewer(call, requestAction.operation.rawValue)
         case .copy(let text, let inputToast):
             hooks.copy(text, (inputToast ?? ""), call)
         case .checkUpdate, .downloadUpdate, .installUpdate, .installUpdateWithNotes: hooks.updateAction(requestAction.operation)
@@ -210,12 +198,6 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .setCaptureMicrophone(let inputOn): FastSettings.updateVCShareMicro(inputOn)
         case _ where requestAction.operation.hostKey != nil:
             (hostObject(requestAction.operation.hostKey!, call) as? any LoomAppDataHost)?.perform(requestAction, call: call)
-        case .enableLockdown: hooks.lockdown.enable()
-        case .disableLockdown(let inputTitle, let inputText, let inputOk): hooks.lockdown.disable(call, inputTitle, inputText, inputOk)
-        case .setLockdownRule(let inputCategory, let inputRule): hooks.lockdown.setRule(inputCategory, inputRule)
-        case .confirmDissolve(let inputEvent): hooks.confirmSlider.dissolve(call, inputEvent)
-        case .confirmSlide(let inputTarget, let inputDuration, let inputEvent): hooks.confirmSlider.slide(call, inputTarget, inputDuration, inputEvent)
-        case .confirmInteracting(let inputActive): hooks.confirmSlider.interacting(call, inputActive)
         case .setShortcuts(let inputOverrides, let inputCustom):
             func entries(_ value: Value, _ id: String) -> [String: String] {
                 var out: [String: String] = [:]
@@ -238,11 +220,6 @@ extension LoomAppDataAppBackend {
         return value
     }
 
-    static func lockdownRecord(_ lockdown: LoomAppLockdown) -> Value {
-        LoomAppData.appLockdown(enabled: lockdown.enabled, rules: lockdown.categories.map {
-            LoomAppData.lockdownRule(id: $0.id, supported: $0.supported, rule: $0.rule, defaultRule: $0.defaultRule)
-        })
-    }
     static func speechRecord(_ speech: LoomAppSpeech) -> Value {
         func language(_ s: LoomAppSpeechLanguage) -> Value {
             let (state, progress): (String, Double) = switch s.state {
@@ -313,14 +290,14 @@ package enum LoomAppSettingsCatalog {
             lite("power.keys", .subset(liteKeys), read: { mode in .list(liteKeys.filter { key in mode.keys.contains(where: { $0.rawValue == key }) }.map(Value.string)) }, write: { mode, value in
                 guard case let .list(items) = value else { return }
                 mode.keys = items.compactMap { LiteModeKey(rawValue: $0.text) }
-            }), flag("emoji.suggest", { $0.predictEmoji }, { $0.withUpdatedPredictEmoji($1) }), flag("emoji.large", { $0.bigEmoji }, { $0.withUpdatedBigEmoji($1) }),
-            flag("media.high_quality_stories", { $0.highQualityStories }, { $0.withUpdatedStoriesQuaility($1) }),
-            flag("app.calls_tab", { $0.showCallsTab }, { $0.withUpdatedShowCallsTab($1) }),
-            flag("app.contacts_tab", { $0.showContactsTab }, { $0.withUpdatedShowContactsTab($1) }),
-            flag("app.menu_bar_icon", { $0.statusBar }, { $0.withUpdatedStatusBar($1) }), flag("app.sidebar", { $0.sidebar }, { $0.withUpdatedSidebar($1) }),
-            flag("app.translate_bar", { $0.translateChats }, { $0.withUpdatedTranslateChannels($1) }),
+            }), flag("emoji.suggest", { $0.predictEmoji }, { $0.with(\.predictEmoji, $1) }), flag("emoji.large", { $0.bigEmoji }, { $0.with(\.bigEmoji, $1) }),
+            flag("media.high_quality_stories", { $0.highQualityStories }, { $0.with(\.highQualityStories, $1) }),
+            flag("app.calls_tab", { $0.showCallsTab }, { $0.with(\.showCallsTab, $1) }),
+            flag("app.contacts_tab", { $0.showContactsTab }, { $0.with(\.showContactsTab, $1) }),
+            flag("app.menu_bar_icon", { $0.statusBar }, { $0.with(\.statusBar, $1) }), flag("app.sidebar", { $0.sidebar }, { $0.with(\.sidebar, $1) }),
+            flag("app.translate_bar", { $0.translateChats }, { $0.with(\.translateChats, $1) }),
             LoomAppSetting("app.preview_chats", .bool, observe: observing(additionalSettings(accountManager: accountManager) |> map { .bool($0.previewChats) }), write: { value in
-                _ = updateAdditionalSettingsInteractively(accountManager: accountManager) { $0.withUpdatedPreviewChats(value.isTruthy) }.startStandalone()
+                _ = updateAdditionalSettingsInteractively(accountManager: accountManager) { $0.with(\.previewChats, value.isTruthy) }.startStandalone()
             }),
             LoomAppSetting("app.interface_scale", .choice(FastSettings.interfaceScales.map(String.init)), observe: observing(FastSettings.interfaceScaleSignal |> map { .string(String($0)) }),
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),

@@ -150,7 +150,13 @@ public enum LoomModals {
     fileprivate static let backdrop = ValuePipe<(HandlerWindow, NSPoint)>()
     public static var backdropDismissals: Signal<(HandlerWindow, NSPoint), NoError> { backdrop.signal() }
     public static func has(in window: PlatformWindow? = nil) -> Bool { LoomDocumentModal.presented.contains { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
-    public static func blocksContent(in window: PlatformWindow) -> Bool { (window as? HandlerWindow).map { window in LoomDocumentModal.presented.contains { $0.blocksContentInteraction && $0.isPresented(in: window.native()) } } ?? false }
+    public static func blocksContent(in window: PlatformWindow, of page: LoomScreenHost? = nil) -> Bool {
+        guard let window = window as? HandlerWindow, let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return false }
+        return page.map { page in top.content.map { !page.view.isDescendant(of: $0.view) } ?? true } ?? true
+    }
+    public static func pageKey<Event>(in window: HandlerWindow, of page: LoomScreenHost? = nil, _ action: @escaping (Event) -> KeyHandlerResult) -> (Event) -> KeyHandlerResult {
+        { [weak window, weak page] event in window.map { blocksContent(in: $0, of: page) } == false ? action(event) : .rejected }
+    }
     public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
         guard let view, let window = view.window as? HandlerWindow, event.hostWindow === window else { return false }
         guard let top = LoomDocumentModal.presented.last(where: { $0.isPresented(in: window.native()) }) else { return true }
@@ -498,11 +504,11 @@ public extension ModalPresentable {
             if arguments.first?.asString == "close" { leaveStack { modal.dismiss() }; return nil }
             let header = modalHeader
             guard let button = arguments.first?.asString == "left" ? header?.left : header?.right else { return nil }
-            if let handler = button.handler { handler() }
+            if let handler = button.handler { modal.rootView.loomView.performHeaderAction(arguments.first?.text ?? "right", handler) }
             else if let navigation = self as? LoomNavigationHost {
                 if button.isCloseButton { leaveStack { modal.dismiss() } } else { navigation.back() }
             }
-        case "accept": modal.interactions?.accept?()
+        case "accept", "footerAccept": modal.interactions?.accept?()
         case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
         case "extra": modal.interactions?.extraAction?()
         case "background":
@@ -514,7 +520,7 @@ public extension ModalPresentable {
         }
         return nil
     }
-    private func leaveStack(_ close: @escaping () -> Void) {
+    internal func leaveStack(_ close: @escaping () -> Void) {
         let edited = (self as? LoomNavigationHost)?.stack.last { ($0 as? LoomScreenController)?.hasUnsavedInput == true } as? LoomScreenController
         if edited?.asksBeforeLeaving(then: close) != true { close() }
     }

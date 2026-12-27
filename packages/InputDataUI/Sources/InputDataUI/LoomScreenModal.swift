@@ -495,7 +495,7 @@ open class LoomScreenModal: ModalPresentable {
         guard let spec = rightButtonSpec(for: page) else { return nil }
         if let applied = appliedRight, applied.spec == spec { return applied.data }
         guard case let .record(r) = spec, r["hidden"]?.isTruthy != true else { appliedRight = (spec, nil); return nil }
-        let click: () -> Void = { [weak self] in self?.chromeScreen.handleAnchoredAtClickedControl("rightButton") }
+        let click: () -> Void = { [weak self] in self?.chromeScreen.handle("rightButton") }
         let label = r["label"].map { page.localize($0.text) }
         let data: ModalHeaderData?
         if let title = r["title"]?.asString, !title.isEmpty {
@@ -680,8 +680,7 @@ open class LoomScreenModal: ModalPresentable {
     open var chromeScreenId: String? { isFullScreen || meta["sensitive"]?.isTruthy == true ? nil : screen.screenId }
     open var isVisualEffectBackground: Bool { meta["backdrop"]?.asString == "blur" }
     open var background: PlatformColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : LoomSkinHost.dim(screen: chromeScreenId) ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
-    open var dynamicSize: Bool { !isFixedSize || fitHeight != nil || windowSizeSlot != nil }
-    private var fitHeight: CGFloat? { isFixedSize ? meta["fitHeight"]?.asDouble.map { CGFloat($0) } : nil }
+    open var dynamicSize: Bool { !isFixedSize || windowSizeSlot != nil }
     private var isFixedSize: Bool { meta["size"]?.asString == "fixed" }
     private var windowSizeSlot: String? { isFixedSize ? meta["sizeToWindow"]?.asString : nil }
     private func documentSize(forWindow window: NSSize, slot: String) -> NSSize? {
@@ -730,12 +729,6 @@ open class LoomScreenModal: ModalPresentable {
                 screen._frameRect.size = fitted
                 modal?.resize(to: fitted, animated: false)
             }
-            return
-        }
-        if let fitHeight {
-            let height = max(CGFloat(meta["height"]?.asDouble ?? 0), min(size.height - 100, fitHeight))
-            screen._frameRect.size.height = height
-            modal?.resize(to: NSMakeSize(screen._frameRect.width, height), animated: false)
             return
         }
         guard !isFixedSize else { return }

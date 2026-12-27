@@ -102,20 +102,21 @@ def build(folder, output, extra, package):
     return status, time.time() - start
 
 
-def count_swiftpm(text):
+def count_swiftpm(text: str) -> dict[str, object]:
     steps = re.findall(
         r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?[ \t]*\r?$",
         text,
         re.MULTILINE,
     )
-    built = [] if steps else re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.M)
-    if built:
-        links = list(dict.fromkeys(name.removesuffix("-product") for name in built if name.endswith("-product")))
+    progress = {} if steps else dict.fromkeys(re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.MULTILINE))
+    if progress:
         return {
             "swift_files": None,
-            "modules_rebuilt": len({name for name in built if not name.endswith("-product") and "_" not in name}),
-            "targets_relinked": len(links),
-            "relinked": links,
+            "modules_rebuilt": None,
+            "targets_relinked": None,
+            "relinked": [],
+            "progress_target_count": sum(1 for name in progress if not name.endswith("-product") and "_" not in name),
+            "progress_products": [name.removesuffix("-product") for name in progress if name.endswith("-product")],
             "compiled_per_target": {},
             "timing": {},
         }
@@ -208,6 +209,8 @@ def main():
     parser.add_argument("--label", default="")
     parser.add_argument("--build-arg", "--xcodebuild-arg", action="append", default=[], help="extra argument of xcodebuild or build.py, repeatable")
     args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
     if args.scenario in ("body", "public", "internal") and not (args.module in PROBE_SITES or args.site):
         parser.error("pick a module with a probe site or pass --site")
     if args.xcode_package:
@@ -227,8 +230,10 @@ def main():
         results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved))
         if saved:
             results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
+    if any(result["status"] for runs in results.values() for result in runs):
+        sys.exit(f"A build failed. See {os.path.join(args.out, 'results.jsonl')} for each status and log.")
     for name, runs in results.items():
-        times = [result["wall_seconds"] for result in runs if result["status"] == 0]
+        times = [result["wall_seconds"] for result in runs]
         if len(times) > 1:
             print(f"{label} {name}: median {statistics.median(times)} s, {min(times)} to {max(times)} s, {len(times)} runs")
 

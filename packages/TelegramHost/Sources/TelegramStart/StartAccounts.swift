@@ -20,6 +20,7 @@ final class StartFolder {
     static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name ?? "Telegram Desktop Loom")
     private static let own = "telegram.folder"
     static let kept: Set<String> = [own, "lock", "links.socket"]
+    static let sqlitePathLimit = 512, longest = sqlitePathLimit - "/account-18446744073709551615/postbox/media/cache-storage/db/db_sqlite-reencrypt/db_sqlite-journal".utf8.count
 
     let url: URL, key: AppEncryptionParameters, encryption: ValueBoxEncryptionParameters?
     let share: StartShare
@@ -30,6 +31,9 @@ final class StartFolder {
 
     init(_ folder: URL, links: [String] = [], warn: @escaping (String) -> Void) throws {
         guard profileDataAccess(rootPath: folder.path) == .allowed else { throw TelegramStart.NewerProfile() }
+        #if !os(Windows)
+        guard folder.path.utf8.count <= Self.longest else { throw StartAccounts.FolderUnavailable(description: "The path of the data folder is \(folder.path.utf8.count) bytes long, Telegram can keep its data in a folder of up to \(Self.longest)") }
+        #endif
         let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let arrivals = ValuePipe<[String]>(), share = StartShare(warn: warn)
@@ -49,7 +53,7 @@ final class StartFolder {
         (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn)
         (url, waiting, self.hold, self.share) = (folder, links, hold, share)
         WalletSecrets.open(in: folder)
-        let logger = Logger(rootPath: folder.path, basePath: folder.path + "/logs")
+        let logger = Logger(rootPath: folder.path, basePath: ApiEnvironment.logsURL(in: folder).path)
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)

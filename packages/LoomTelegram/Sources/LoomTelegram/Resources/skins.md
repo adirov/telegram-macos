@@ -121,6 +121,7 @@ The integer keys in `style.tokens` follow these ranges.
 | chatStackBack | 0–1 | Show a back action on nested chat pages. |
 | chatDateCalendar | 0–1 | Use the chat history calendar for date jumps. |
 | datePillFullWidth | 0–1 | Center chat dates across the visible history width. |
+| messageShareAlways | 0–1 | Keep the round share button beside a post in sight. By default it appears under the pointer. |
 | datePillFullDate | 0–1 | Show the month and day in semibold for chat dates, including today. |
 | folderSettingsLayout | 0–1 | Use two-line folder rows and radio controls for tab placement and appearance. |
 | proxySettingsLayout | 0–1 | Show proxy choices and servers in a compact dialog with footer actions. |
@@ -164,6 +165,7 @@ The integer keys in `style.tokens` follow these ranges.
 | bubbleLinkUnderline | 0–1 | 0 shows links in message bubbles without a line under them. A link in the same colour as the text keeps its line. 1 by default |
 | metaFontSize | 9–16 | Size of the time, edited mark, views and admin rank in bubbles, 11 by default |
 | nameFontWeight | 400–700 | Weight of the author name and the "via @bot" line at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
+| channelPostName | 0–1 | 1 puts the name of the channel at the top of each of its posts, above "Forwarded from". 0 by default |
 | bubblePadding | 4–24 | Horizontal text padding inside a message bubble, 11 by default |
 | chatHeaderHeight | 40–80 | Height of the chat header bar when `chatHeader.layout` is bar, 54 by default |
 | pinnedPanelHeight | 32–64 | Height of the pinned message panel under the chat header, 40 by default |
@@ -198,10 +200,12 @@ The integer keys in `style.tokens` follow these ranges.
 | emojiPanelHeightRatio | 30–100 | Popover height as a percent of the space above the emoji button, less 20 points; without it the popover is the window height less 250 |
 | emojiPanelOverhang | −40–80 | How far the popover's right edge passes the emoji button's right edge; without it the popover's right edge is 5 points past the text field |
 | emojiPanelGap | −40–40 | Space between the top of the emoji button and the bottom of the popover, 17 by default |
+| emojiSidebarInset | 0–16 | Top, bottom and trailing margin of the docked emoji, sticker and GIF panel, 8 by default. |
 | emojiPanelReveal | 0–1 | Reveal the emoji, sticker and GIF panel from the bottom right (1) or use the default spring zoom (0). |
 | historyInset | 0–32 | Message history margin on the leading side (and on the trailing side of outgoing bubbles), 13 by default |
 | bubbleMaxWidth | 320–600 | Widest text column of a message bubble, 450 by default |
 | avatarColumn | 28–56 | Space the author's userpic reserves before a bubble, 36 by default |
+| servicePill | 0–1 | 1 keeps the pill behind service messages and light text on dates when the chat has no wallpaper or one plain color. 0 by default |
 | servicePillHorizontalInset | 4–20 | Space before and after the text of date pills and the comments separator in the message history, 8 by default |
 | dateRowHeight | 24–48 | Height of a date separator row in the message history and of the floating date, 30 by default |
 | datePillBottomInset | 0–20 | Padding below the date text. Defaults to the vertical service text inset. |
@@ -239,7 +243,7 @@ The integer keys in `style.tokens` follow these ranges.
 | chatRowSenderAvatar, chatRowPostAuthor | 0–1 | 0 drops the small avatar before a group sender's name; 0 names no author for a channel post shown in a group row (a community). Both 1 by default |
 | chatRowMarkGap, chatRowMentionShift | 0–12, 0–12 | Space between a chat row's unread marks, badge and pin, 4 by default; how far the mention mark moves away from an unread badge beside it, 5 by default |
 | drawerWidth | 200–360 | Width of the `chatList.leading` drawer |
-| dockedBars | 0–1 | 1 docks the downloads bar and the update button to the bottom of the chat list column at full width, 46 high, instead of floating capsules |
+| dockedBars | 0–1 | 1 docks the downloads bar and the update button to the bottom of the chat list column at full width, 46 high, instead of floating capsules, and keeps the connection sign 2 pt from its lower left corner |
 | selectionInHeader | 0–1 | Where the actions for selected messages go: 0, the default, replaces the composer with them; 1 draws them in the chat header bar (`ChatSelectionActions` over the title and buttons) and keeps the composer's input. The header and the composer read the same token, so the choice stays in one place |
 | callBarHeight | 32–48 | Height of the call bar above the chat during a call, 35 by default |
 | callBarInset | 0–16 | Margin around the call bar, 12 by default; 0 draws it flush as a full-width strip |
@@ -436,7 +440,7 @@ The top-level `slots` map binds chatList.leading or settings to an id in `screen
 | Function | Capability |
 | --- | --- |
 | skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`) and app version |
-| skin.open(destination) | Open profile, news (tab), newsFeed (chat pane), group, channel, contacts, calls, saved, wallet or settings |
+| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet or settings |
 | skin.switchAccount(id) | Switch to an account in the current account list |
 | skin.night() | Toggle the app appearance |
 | skin.status() | Present the native picker at the element with id status |
