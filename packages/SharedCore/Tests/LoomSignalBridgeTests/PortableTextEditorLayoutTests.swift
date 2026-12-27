@@ -23,6 +23,8 @@ final class PortableTextEditorLayoutTests: XCTestCase {
         XCTAssertEqual(owner.voided, 1)
         editor.layout.invalidate()
         XCTAssertEqual(owner.voided, 2)
+        editor.layout.isOneLine = true
+        XCTAssertEqual(editor.layout.lineCount, 1)
     }
 }
 #endif

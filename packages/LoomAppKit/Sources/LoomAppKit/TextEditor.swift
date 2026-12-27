@@ -58,13 +58,9 @@ public final class MacTextLayout: NSObject, PlatformTextLayout, NSLayoutManagerD
         get { container.size }
         set { container.size = newValue }
     }
-    public var lineLimit: Int {
-        get { container.maximumNumberOfLines }
-        set { container.maximumNumberOfLines = newValue }
-    }
-    public var truncatesTail: Bool {
-        get { container.lineBreakMode == .byTruncatingTail }
-        set { container.lineBreakMode = newValue ? .byTruncatingTail : .byWordWrapping }
+    public var isOneLine: Bool {
+        get { container.maximumNumberOfLines == 1 }
+        set { (container.maximumNumberOfLines, container.lineBreakMode) = newValue ? (1, .byTruncatingTail) : (0, .byWordWrapping) }
     }
     public var linePadding: CGFloat {
         get { container.lineFragmentPadding }
