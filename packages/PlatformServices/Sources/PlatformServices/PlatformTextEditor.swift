@@ -102,7 +102,8 @@ public struct PlatformTextFragment: Equatable {
 public protocol PlatformTextLayout: AnyObject {
     var text: NSMutableAttributedString { get }
     var size: CGSize { get set }
-    var isOneLine: Bool { get set }
+    var lineLimit: Int { get set }
+    var truncatesTail: Bool { get set }
     var linePadding: CGFloat { get set }
     var lineFragments: [(frame: CGRect, text: String)] { get }
     var usedRect: CGRect { get }

@@ -318,6 +318,14 @@ class PatchTests(FolderTests):
                 section = files.difference(self.root, name, old, new)
                 self.assertEqual(files.applied(old, files.sections(section)[name]), new)
 
+    def test_patch_finds_context_after_source_prefix_shrinks(self):
+        prefix = b"unrelated\n" * 20
+        before = b"one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+        after = before.replace(b"four\n", b"changed\n")
+        self.put("base/one.swift", prefix + before)
+        section = files.difference(self.root, "one.swift", prefix + before, prefix + after)
+        self.assertEqual(files.applied(before, section), after)
+
     def test_binary_changes_are_refused(self):
         with self.assertRaises(ValueError):
             files.difference(self.root, "a.png", b"\0", b"\0\1")
@@ -335,7 +343,8 @@ class SaveTests(FolderTests):
     def test_recorded_sections_stay_byte_for_byte(self):
         self.put("base/Sources/one.swift", b"zero\n" + NUMBERS)
         self.put("tree/Sources/one.swift", b"zero\n" + CHANGED)
-        self.assertEqual(self.save(self.ONE), self.ONE)
+        with patch.object(Path, "replace", side_effect=AssertionError("unchanged patch was replaced")):
+            self.assertEqual(self.save(self.ONE), self.ONE)
         self.assertEqual(self.save(self.ONE.replace(b"\n", b"\r\n")), self.ONE)
 
     def test_new_edits_are_recorded_and_undone_ones_dropped(self):
@@ -441,6 +450,19 @@ class EngineTests(FolderTests):
         self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
+
+    def test_restaging_preserves_the_package_and_manifest_dates_until_the_manifest_changes(self):
+        self.stage(*self.NAMES)
+        output = self.root / "out"
+        package = output / "Package.swift"
+        for path in (package, output):
+            os.utime(path, (1, 1))
+        self.stage(*self.NAMES)
+        self.assertEqual(package.stat().st_mtime, 1)
+        self.assertEqual(output.stat().st_mtime, 1)
+        with patch.object(stage, "SERVICES", self.root / "other"):
+            self.stage(*self.NAMES)
+            self.assertEqual(package.read_bytes(), stage.manifest().encode())
 
     def test_restaging_a_hardlinked_copy_preserves_the_original_stage(self):
         recorded = self.put("engine.patch")

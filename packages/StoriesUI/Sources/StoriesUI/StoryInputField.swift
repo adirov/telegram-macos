@@ -29,7 +29,7 @@ final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     var followsAncestorMotion: Bool { true }
 
     var isSingleLine: Bool {
-        textView.layout.isOneLine
+        textView.layout.lineLimit == 1
     }
 
     func measuredHeight(width: CGFloat) -> CGFloat {

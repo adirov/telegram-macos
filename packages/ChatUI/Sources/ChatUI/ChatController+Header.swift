@@ -71,19 +71,19 @@ extension ChatController {
             return engine.data.subscribe(Items.Messages.ThreadInfo(peerId: peerId, threadId: threadId))
         })
         follow(\.header.account, engine.data.subscribe(Items.Peer.Peer(id: context.peerId)) |> map { $0?._asPeer() })
-        follow(\.header.notifications, engine.data.subscribe(Items.NotificationSettings.Global()) |> map { .init(toBeSynchronized: nil, remote: $0._asGlobalNotificationSettings()) })
-        follow(\.header.savedChatsAsTopics, engine.data.get(Items.Peer.DisplaySavedChatsAsTopics()))
-        follow(\.header.attachItems, engine.messages.attachMenuBotsUpdates())
-        follow(\.header.playedEffects, ApplicationSpecificNotice.playedMessageEffects(accountManager: context.sharedContext.accountManager))
-        follow(\.header.stars, context.starsContext.state)
-        switch mode {
-        case .history, .thread:
-            follow(\.header.groupCall, ChatUIHooks.getGroupCallPanelData(context, peerId))
-            if chatInteraction.hiddenChatsFloor == nil { follow(\.header.hasScheduled, awaited: false, hasScheduled) }
-        default: break
-        }
-        if peerId.namespace == Namespaces.Peer.CloudUser {
-            follow(\.header.shortcuts, engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init))
+        if mode != .scheduled && mode != .pinned {
+            follow(\.header.notifications, engine.data.subscribe(Items.NotificationSettings.Global()) |> map { .init(toBeSynchronized: nil, remote: $0._asGlobalNotificationSettings()) })
+            follow(\.header.savedChatsAsTopics, engine.data.get(Items.Peer.DisplaySavedChatsAsTopics()))
+            follow(\.header.attachItems, engine.messages.attachMenuBotsUpdates())
+            follow(\.header.playedEffects, ApplicationSpecificNotice.playedMessageEffects(accountManager: context.sharedContext.accountManager))
+            follow(\.header.stars, context.starsContext.state)
+            if mode == .history || mode.threadMode != nil {
+                follow(\.header.groupCall, ChatUIHooks.getGroupCallPanelData(context, peerId))
+                if chatInteraction.hiddenChatsFloor == nil { follow(\.header.hasScheduled, awaited: false, hasScheduled) }
+            }
+            if peerId.namespace == Namespaces.Peer.CloudUser {
+                follow(\.header.shortcuts, engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init))
+            }
         }
         if mode == .history, peerId.namespace == Namespaces.Peer.CloudUser {
             follow(\.header.connectedBot, engine.data.subscribe(Items.Peer.ChatManagingBot(id: peerId)) |> distinctUntilChanged |> mapToSignal { settings in
@@ -141,7 +141,7 @@ extension ChatController {
         guard let stored = data.initialData else { return }
         let context = self.context, mode = self.mode
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, peerId: chatLocation.peerId, threadId: chatLocation.threadId, context: context)
+        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, peerId: chatLocation.peerId, threadId: chatLocation.threadId, context: context, keepsEdit: chatInteraction.hiddenChatsFloor == nil)
         chatInteraction.update(animated: false) { current in
             let present = current.updatedInterfaceState { interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
             switch mode {

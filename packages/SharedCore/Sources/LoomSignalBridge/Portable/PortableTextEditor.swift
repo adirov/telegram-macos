@@ -20,6 +20,8 @@ final class PortableTextEditors: PlatformTextEditors {
 final class PortableTextLayout: PlatformTextLayout {
     private let lines: LoomEditorText
     private var height: CGFloat
+    var lineLimit = 0
+    var truncatesTail = false
     var onInvalidate: (() -> Void)?
 
     init(_ lines: LoomEditorText, size: CGSize, rules: PlatformTextLineRules) {
@@ -50,10 +52,6 @@ final class PortableTextLayout: PlatformTextLayout {
     var linePadding: CGFloat {
         get { lines.padding }
         set { lines.padding = newValue }
-    }
-    var isOneLine: Bool {
-        get { lines.isOneLine }
-        set { lines.isOneLine = newValue }
     }
     var lineFragments: [(frame: CGRect, text: String)] {
         let text = text.string as NSString

@@ -44,8 +44,9 @@ final class EditingSessionEditorAPITests: XCTestCase {
 
         session.isEditable = false
         XCTAssertFalse(session.isEditable)
-        session.layout.isOneLine = true
-        XCTAssertTrue(session.layout.isOneLine)
+        (session.layout.lineLimit, session.layout.truncatesTail) = (1, true)
+        XCTAssertEqual(session.layout.lineLimit, 1)
+        XCTAssertTrue(session.layout.truncatesTail)
         session.inputView.showsFocusRing = false
         XCTAssertFalse(session.inputView.showsFocusRing)
         session.inputView.appearance = .dark

@@ -251,8 +251,9 @@ final class StoryInputComposer {
     }
 
     private func configure(wide: Bool, editable: Bool) {
-        field.textView.layout.isOneLine = !wide
-        field.textView.isEditable = editable
+        let editor = field.textView
+        (editor.layout.lineLimit, editor.layout.truncatesTail) = wide ? (0, false) : (1, true)
+        editor.isEditable = editable
     }
 
     func updateState(_ state: StoryInteraction.State, animated: Bool) {
