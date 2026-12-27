@@ -289,9 +289,46 @@ fn a_stop_ends_the_work_of_every_thread() {
     assert!(picture.premultiplied_bgra(size, false, &host).is_some());
     let checks = host.calls.into_inner();
     for stop in (1..=checks).step_by(checks / 9) {
-        let host = Fake::new(stop..usize::MAX);
+        let host = Fake::new(stop..stop + 1);
         assert!(picture.premultiplied_bgra(size, false, &host).is_none(), "check {stop} of {checks}");
         let calls = host.calls.into_inner();
         assert!(calls < stop + 4, "{calls} checks after a stop at {stop}");
     }
+}
+
+#[test]
+fn turned_pictures_include_the_partial_tiles_on_both_edges() {
+    let size = Size { width: 1031, height: 1019 };
+    let file = picture(size.width, size.height, 7, 128);
+    let mut image = TiffPicture::new(&file, 0).unwrap();
+    let host = Fake::new(0..0);
+    let original = image.premultiplied_bgra(size, false, &host).unwrap();
+    for orientation in 5..=8 {
+        image.orientation = orientation;
+        let turned = image.premultiplied_bgra(size, true, &host).unwrap();
+        assert_eq!(turned.len(), original.len());
+        for (i, pixel) in original.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % size.width, i / size.width);
+            let (column, row) = match orientation {
+                5 => (y, x),
+                6 => (size.height - 1 - y, x),
+                7 => (size.height - 1 - y, size.width - 1 - x),
+                _ => (y, size.width - 1 - x),
+            };
+            assert_eq!(turned.as_chunks::<4>().0[row * size.height + column], *pixel);
+        }
+    }
+}
+
+#[test]
+fn clear_rows_still_count_in_a_vertical_average() {
+    let entries = [(256, 64), (257, 3), (258, 16), (262, 1), (277, 2), (278, 3), (338, 2)];
+    let mut strip = vec![0; 3 * 256];
+    strip[256..512].fill(255);
+    let file = tiff(entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into(), &[strip], 1);
+    let picture = TiffPicture::new(&file, 0).unwrap();
+    let size = Size { width: 32, height: 2 };
+    let pixels = picture.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
+    assert_eq!(&pixels[..128], &[0; 128]);
+    assert_eq!(&pixels[128..], &[127; 128]);
 }
