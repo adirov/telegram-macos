@@ -474,6 +474,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-markdown-article"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-document-records",
+]
+
+[[package]]
 name = "telegram-media-checks"
 version = "0.1.0"
 
