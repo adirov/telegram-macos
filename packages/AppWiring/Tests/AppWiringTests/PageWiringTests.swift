@@ -224,6 +224,31 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(OpenedScreen.opened.map { $0.native("forbidden") }, [[TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)], []])
     }
 
+    func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
+        watch("channel.visibility")
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var said = 0
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
+            said += 1
+            reply(.record(LoomRecord(["button": .string("ok"), "ok": .bool(true)])))
+        }
+        let server = PendingPageServer("create", "updateUsername"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server)
+        let made = Api.Updates.updateShort(.init(update: .updateNewMessage(.init(message: .messageEmpty(.init(flags: 1, id: 1, peerId: .peerChannel(.init(channelId: 2)))), pts: 0, ptsCount: 0)), date: 0))
+        for (name, write, args, isChannel) in [("channel.create", LoomAppDataWrite.createChannel, ["News", "", "lake"], true), ("group.create", .createGroup, ["Plans", [], .null, "lake", false, true], false)] as [(String, LoomAppDataWrite, [Value], Bool)] {
+            let page = try XCTUnwrap(LoomScreens.configuration(name, account: context, state: [:])?.hosts.first as? any LoomPageBackend, name)
+            OpenedScreen.opened = []
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app) { _, _ in }, context.loomAppData), name)
+            waitUntil("\(name) asks the server") { server.requestCount == 1 }
+            try server.reply { made.serialize($0, true) }
+            waitUntil("\(name) asks for the link") { server.requestCount == 1 }
+            server.refuse("USERNAME_OCCUPIED")
+            waitUntil("\(name) shows where the link is chosen") { OpenedScreen.opened.count == 1 }
+            XCTAssertEqual(said, isChannel ? 1 : 2, name)
+            XCTAssertEqual(OpenedScreen.opened.first?.state["isChannel"], .bool(isChannel), name)
+        }
+    }
+
     func testOnlyPeopleWhoCouldNotBeAddedAreOfferedTheLink() throws {
         let context = try account(), group = PeerId(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
@@ -390,15 +415,15 @@ final class PageWiringTests: WiringTestCase {
                 transaction.replaceItemCollectionItems(collectionId: pack, items: [StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 7), file: file, indexKeys: [])])
             }
         }.start()
-        var hooks = context.hooks, previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
-        hooks.previewEmojiPack = { pack, _, _ in previews.append(pack) }
+        let hooks = context.hooks
+        var previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
         for (namespace, name) in kinds {
-            let pack = Value.string(String(namespace + 10)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
+            let rawId = Int64(namespace) + 10, pack = Value.string(String(rawId)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
             let stop = backend.start(try XCTUnwrap(LoomReadRequest(.resolveStickerPack, [.string(name)]))) { found[name] = try? LoomRecordFields(LoomRecordFields($0.value)["pack"])["kind"] }
             defer { stop() }
             waitUntil("The pack is found by its name") { found[name] == .string(name) }
-            backend.perform(try XCTUnwrap(LoomActionRequest(.previewEmojiPack, [pack, false])), LoomCall(trust: .app) { _, _ in })
+            if let entry = backend.emojiPackInfo(rawId) { previews.append(.id(id: entry.info.id.id, accessHash: entry.info.accessHash)) }
             backend.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in })
         }
         waitUntil("Only the sticker pack is sent") { errors == ["masks": "invalid", "emoji": "invalid"] && server.requestCount == 1 }
