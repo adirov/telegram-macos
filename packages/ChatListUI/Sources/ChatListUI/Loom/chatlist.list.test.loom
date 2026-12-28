@@ -620,6 +620,7 @@ test "the rows on the screen take the narrow form and the wide form again withou
     expect(element("avatar-forum").frame.x == 10)
     set(minimised: true, viewportWidth: 90)
     expect(element("archive").frame.height == 70)
+    expect(element("forum").frame.y == element("archive").frame.y + 70 && element("avatar-forum").frame.y == element("archive").frame.y + 80)
     expect(!contains(element("forum").text, "General") && !contains(element("forum").text, "Forum"))
     expect(!contains(element("tagged").text, "WORK") && !element("mini-app-tagged").exists)
     expect(element("forum").frame.height == 70 && element("avatar-forum").frame.width == 50)
@@ -628,6 +629,7 @@ test "the rows on the screen take the narrow form and the wide form again withou
     expectCall("app.activateRow", args: ["forum", "open"])
     set(minimised: false, viewportWidth: 320)
     expect(element("archive").frame.height == 35)
+    expect(element("forum").frame.y == element("archive").frame.y + 35)
     expect(contains(element("forum").text, "General") && contains(element("tagged").text, "WORK") && element("mini-app-tagged").visible)
     expect(chatSpoken(openedRow(rows.rest[0], false)) == "12:04")
 }
