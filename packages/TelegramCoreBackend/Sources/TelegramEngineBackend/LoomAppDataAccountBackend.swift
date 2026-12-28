@@ -98,8 +98,6 @@ public struct LoomAppDataAccountHooks {
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
     public var nightModeChanged: (Bool) -> Void = { _ in }
-    public typealias HiddenPhrase = (LoomCall, String, String, Bool?, @escaping (String) -> Void) -> Void
-    public var hiddenPhrase: HiddenPhrase = { _, _, _, _, reply in reply("unavailable") }, deleteHiddenSpace: (LoomCall) -> Void = { Self.unset("deleteHiddenSpace", $0) }
     package var accountManager: AccountManager<TelegramAccountManagerTypes>?
     package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName
@@ -335,10 +333,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .auction(let inputGiftId): return auction(Int64(inputGiftId))
         case .receipt(let inputPeerId, let id):
             guard let peerId = peerId((inputPeerId.map(Value.string) ?? .null)) else { return nil }
-            let receipt: Signal<BotPaymentReceipt, NoError> = engine.payments.requestBotPaymentReceipt(messageId: cloudMessage(peerId, id)) |> take(1) |> `catch` { _ in .complete() }
-            return visible(peerId, receipt |> mapToSignal { [engine] receipt in
-                engine.data.get(EngineItem.Peer.Peer(id: receipt.botPaymentId)) |> map { bot in LoomAppDataUpdate(Self.receipt(receipt, bot: bot)) }
-            })
+            return visible(peerId, engine.payments.requestBotPaymentReceipt(messageId: cloudMessage(peerId, id)) |> take(1) |> mapToSignal { [engine] receipt in
+                engine.data.get(EngineItem.Peer.Peer(id: receipt.botPaymentId)) |> map { bot in LoomAppDataUpdate(Self.receipt(receipt, bot: bot)) } |> castError(RequestBotPaymentReceiptError.self)
+            } |> `catch` { _ in .single(LoomAppDataUpdate(["failed": true])) })
         case .canSend:
             return hooks.chatLocation |> mapToSignal { [data = engine.data] id, thread -> Signal<Bool, NoError> in
                 guard let id else { return .single(false) }
@@ -1246,7 +1243,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .webBiometry(let inputSession, let key), .webSetBiometry(let inputSession, let key), .webActiveAttachment(let inputSession, let key), .webRequestedButton(let inputSession, let key), .webReadStorage(let inputSession, let key), .webWriteStorage(let inputSession, let key), .webClearStorage(let inputSession, let key), .webCanSend(let inputSession, let key), .webAllowSend(let inputSession, let key), .webBlocked(let inputSession, let key), .webShareContact(let inputSession, let key), .webCustomMethod(let inputSession, let key), .webSendData(let inputSession, let key), .webEnableSensitive(let inputSession, let key):
             webPages[inputSession]?.requests.start(action, key)
         case .launchWebApp(let inputRequest): pendingWebApps.removeValue(forKey: inputRequest)?()
-        case .setSponsoredEnabled(let inputEnabled): _ = engine.accountData.updateAdMessagesEnabled(enabled: inputEnabled).startStandalone()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
         case .setSecretPreview(let inputOn): FastSettings.setSecretChatWebPreviewAvailable(for: engine.account.id.int64, value: inputOn)
@@ -1267,7 +1263,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
             _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
-        case .deleteHiddenSpace: hooks.deleteHiddenSpace(call)
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
             _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
@@ -1431,15 +1426,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
             night.locate(call)
-        case .hiddenSpaceOpen: complete(call, hooks.visibility |> take(1), value: { .bool($0.isPrivate) })
-        case .checkHiddenPhrase, .saveHiddenPhrase:
-            let change: Bool? = if case .saveHiddenPhrase(let change) = requestWrite.fields { change } else { nil }
-            if change != nil { call.waiveTimeout() }
-            hooks.hiddenPhrase(call, hooks.secretText("hiddenchats.phrase", call), hooks.secretText("hiddenchats.repeat", call), change) { result in
-                if change == nil { call.reply(.string(result)) }
-                else if result == "ok" { call.reply() }
-                else { call.fail(.string(result)) }
-            }
         case .sendLoginEmailCode, .verifyLoginEmail, .nextResetCode, .cancelReset: loginWrite(requestWrite, call)
         case .removeFallbackPhoto: complete(call, engine.accountData.removeFallbackPhoto(reference: nil))
         case let .clearPaymentInfo(includeShipping, payment):
@@ -1503,6 +1489,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .checkOwnershipTransfer(let inputAdminId):
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }
             complete(call, engine.peers.checkOwnershipTranfserAvailability(memberId: id), error: Self.ownershipTransferErrorCode)
+        case .setSponsoredEnabled(let enabled): complete(call, engine.accountData.updateAdMessagesEnabled(enabled: enabled))
         case .setUsername(let name): complete(call, engine.peers.updateAddressName(domain: .account, name: name ?? ""))
         case .aiAcceptPairing, .aiProfileAddAgent, .aiProfileRemoveAgent: call.fail("unsupported")
         case .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .clearHistory(let inputPeerId, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):

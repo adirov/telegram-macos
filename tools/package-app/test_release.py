@@ -226,6 +226,16 @@ class ReleaseTests(unittest.TestCase):
             self.run_script(package)
         self.assertEqual(output.read_bytes(), b"previous feed")
 
+    def test_feed_destination_needs_an_existing_output_directory(self):
+        directory = self.folder / "missing"
+        other_file = self.folder / "file"
+        other_file.touch()
+        for parent in (directory, other_file):
+            with self.subTest(parent=parent.name), self.assertRaisesRegex(SystemExit, "feed output directory"):
+                release.output_path(parent / "versions.xml", [])
+        self.assertFalse(directory.exists())
+        self.assertTrue(other_file.is_file())
+
     @unittest.skipIf(sys.platform == "win32", "POSIX permissions and symlinks")
     def test_publish_replaces_link_target_only_after_signing(self):
         package = self.package("first.zip", windows_program(0x8664))
@@ -352,8 +362,16 @@ class ReleaseTests(unittest.TestCase):
         broken.write_bytes(b"PK")
         with self.assertRaisesRegex(SystemExit, "is not a package"):
             self.run_script(broken)
-        with self.assertRaisesRegex(SystemExit, "https://"):
-            self.run_script(broken, address="http://example.org")
+        for address in ("http://example.org", "https:///packages", "https://example.org/packages?token=test",
+                        "https://example.org/packages#", "https://a b.example.org/packages"):
+            with self.subTest(address=address), self.assertRaisesRegex(SystemExit, "https://"):
+                self.run_script(broken, address=address)
+
+    def test_missing_archive_reports_its_path(self):
+        missing = self.folder / "Telegram-linux-aarch64.tar.gz"
+        with self.assertRaises(SystemExit) as result:
+            release.read_package(missing)
+        self.assertEqual(str(result.exception), f"{missing} does not exist")
 
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")
