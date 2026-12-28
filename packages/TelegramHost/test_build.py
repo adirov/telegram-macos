@@ -134,6 +134,8 @@ class BuildTests(unittest.TestCase):
             build.place_helpers(self.output, self.ready)
             programs = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).suffix == ".exe"]
             self.assertEqual(programs, [film])
+            grammars = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).name == build.GRAMMARS.name]
+            self.assertEqual(grammars, [])
 
     @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
     def test_restore_execute_permission_on_an_unchanged_helper(self):
@@ -1893,6 +1895,34 @@ class UnchangedTests(unittest.TestCase):
         with patch.object(build.unchanged, "footprint", unreadable):
             self.assertTrue(self.is_built())
             self.assertTrue(self.is_built())
+
+
+class LinkedSourcesTests(unittest.TestCase):
+    def test_of_resolves_the_root_package_once_for_linked_targets(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        described = {
+            "name": "Demo",
+            "products": [{"name": "App", "targets": ["App"]}],
+            "targets": [
+                {"name": "App", "path": "Sources/App", "sources": ["main.swift"], "target_dependencies": ["Core"], "product_dependencies": []},
+                {"name": "Core", "path": "Sources/Core", "sources": ["core.swift"], "target_dependencies": [], "product_dependencies": []},
+            ],
+            "dependencies": [],
+        }
+        resolve = Path.resolve
+        calls = []
+
+        def record(path, *args, **kwargs):
+            calls.append(path)
+            return resolve(path, *args, **kwargs)
+
+        with patch.object(Path, "resolve", record):
+            manifests, folders, resources = LinkedSources(describe=lambda _: described).of(root, "App")
+        self.assertEqual(calls, [root])
+        self.assertEqual(manifests, [root.resolve() / "Package.swift"])
+        self.assertEqual(folders, {root.resolve() / "Sources/App": frozenset({"main.swift"}), root.resolve() / "Sources/Core": frozenset({"core.swift"})})
+        self.assertEqual(resources, set())
 
 
 if __name__ == "__main__":

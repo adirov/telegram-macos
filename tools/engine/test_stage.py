@@ -70,6 +70,25 @@ class CopyTests(FolderTests):
         self.assertEqual(files.listed(self.root / "to"), {"Sources/a.swift", "build.rs"})
         self.assertEqual((self.root / "to/Sources/a.swift").read_bytes(), b"x\n")
 
+    def test_copy_makes_each_directory_once_and_single_file_makes_parent(self):
+        for index in range(10):
+            self.put(f"from/f{index}.txt", f"{index}\n".encode())
+        target = self.root / "to"
+        mkdir = Path.mkdir
+        seen = []
+
+        def record(path, *args, **kwargs):
+            seen.append(path)
+            return mkdir(path, *args, **kwargs)
+
+        with patch.object(Path, "mkdir", record):
+            files.copy(self.root / "from", target)
+        self.assertEqual(seen, [target])
+        self.assertEqual(len(files.listed(target)), 10)
+        nested = self.root / "single/nested/f0.txt"
+        files.copy(self.root / "from/f0.txt", nested)
+        self.assertEqual(nested.read_bytes(), b"0\n")
+
     def test_links_checked_out_as_text_are_followed(self):
         self.put("repo/shared/a.h", b"header")
         link = self.put("repo/include/a.h", b"../shared/a.h")
@@ -309,6 +328,7 @@ class PatchTests(FolderTests):
             "final newline dropped": (b"a\nb\n", b"a\nc"),
             "several hunks": (NUMBERS * 9, b"first\n" + (NUMBERS * 9).replace(b"seven", b"7", 8)),
             "words like headers": (b"-- a/x\n++ b/x\n", b"-- a/y\n++ b/y\n"),
+            "adjacent header lines": (b"-- a/x\n", b"++ b/x\n"),
         }
         for name, (old, new) in cases.items():
             with self.subTest(name):
