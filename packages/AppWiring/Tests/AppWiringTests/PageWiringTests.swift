@@ -93,22 +93,26 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
     }
 
-    func testPrivacyChangesAreOnTheirWayUntilTheServerHasThem() throws {
-        let server = PendingPageServer("lobalPrivacySettings"), context = try channelAccount(PeerId(2), server: server), backend = context.loomAppData
+    func testPrivacyChangesAreLaidOverWhatTheServerHas() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(PeerId(2), server: server), backend = context.loomAppData
         defer { context.cleanup() }
-        var sending: Value?
-        let stops = [backend.start(try XCTUnwrap(LoomReadRequest(.privacySending, []))) { sending = $0.value }, backend.start(try XCTUnwrap(LoomReadRequest(.archiveSettings, []))) { _ in }]
+        var sending: Value?, archive: LoomRecord?
+        let stops = [backend.start(try XCTUnwrap(LoomReadRequest(.privacySending, []))) { sending = $0.value }, backend.start(try XCTUnwrap(LoomReadRequest(.archiveSettings, []))) { if case let .record(value) = $0.value { archive = value } }]
         defer { stops.forEach { $0() } }
-        func answer(_ index: Int) { server.pending.with { $0 }[index].completed(.success(NetworkEngineResponse(result: BoxedMessage(Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 6, noncontactPeersPaidStars: nil, disallowedGifts: nil))), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
-        waitUntil("The page asked the server") { server.requestCount == 1 }
+        func settings(_ flags: Int32) -> Api.GlobalPrivacySettings { .globalPrivacySettings(.init(flags: flags, noncontactPeersPaidStars: 0, disallowedGifts: .disallowedGiftsSettings(.init(flags: 0)))) }
+        func answer(_ flags: Int32) {
+            for request in server.pending.swap([]) {
+                let name = request.shortMetadata.description, days = Api.AccountDaysTTL.accountDaysTTL(.init(days: 365)), period = Api.DefaultHistoryTTL.defaultHistoryTTL(.init(period: 0)), rules = Api.account.PrivacyRules.privacyRules(.init(rules: [], chats: [], users: []))
+                let result: [Any] = name.contains("lobalPrivacy") ? [settings(flags)] : name.contains("AccountTTL") ? [days] : name.contains("TTL") ? [period] : [rules]
+                request.completed(.success(NetworkEngineResponse(result: BoxedMessage(result[0]), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
+            }
+        }
         backend.perform(try XCTUnwrap(LoomActionRequest(.setArchiveField, ["keepArchivedUnmuted", false])), LoomCall(trust: .app) { _, _ in })
-        waitUntil("The switch went out") { server.requestCount == 2 }
         backend.privacyChanges.edit("presence") { $0.hideReadTime = true }
-        waitUntil("The rule went out in its place") { server.requestCount == 3 && server.cancellations.with { $0 } == 1 }
-        [1, 0].forEach(answer)
-        waitUntil("The answer from before brought neither back") { server.requestCount == 4 && server.pending.with { $0[2].payload == $0[3].payload } }
-        XCTAssertEqual(sending, ["keepArchivedUnmuted", "presence"])
-        answer(3)
+        waitUntil("Both are shown, and the server is asked") { sending == ["keepArchivedUnmuted", "presence"] && archive?["keepArchivedUnmuted"] == false && server.requestCount > 30 }
+        answer(0b1100011)
+        waitUntil("One request has both and what another device changed") { server.pending.with { $0.map(\.payload) } == [Api.functions.account.setGlobalPrivacySettings(settings: settings(0b1101001)).1.makeData()] }
+        answer(0b1101001)
         waitUntil("The server has both") { sending == [] }
     }
 
@@ -123,13 +127,14 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testARefusedSettingOfAGroupIsNotShownAsSaved() throws {
-        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "editChatDefaultBannedRights"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
+        let server = PendingPageServer("toggleJoinRequest", "toggleJoinToSend", "editChatDefaultBannedRights", "setHistoryTTL"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(id, server: server), key = Value.peerKey(id)
         for (name, screen, write, args, reason) in [("approve new members", "channel.visibility", .setVisibility, [key, ["approve": true]], "generic"), ("who can send", "channel.visibility", .setVisibility, [key, ["joinToSend": "members"]], "generic"),
+                                                    ("the auto-delete timer", "settings.chatautodelete", .setAutoremove, [key, 86400], "failed"),
                                                     ("a permission", "peer.permissions", .setDefaultRights, [key, 2], "failed")] as [(String, String, LoomAppDataWrite, [Value], Value)] {
-            let page = try XCTUnwrap(LoomScreens.configuration(screen, account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend)
+            let page = LoomScreens.configuration(screen, account: context, state: ["peerId": key])?.hosts.first as? any LoomPageBackend
             var failure: Value?
-            let token = LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }
-            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args)), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
+            let request = try XCTUnwrap(LoomWriteRequest(write, args)), call = LoomCall(trust: .app, token: .init { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }
+            if page?.write(request, call, context.loomAppData) != true { context.loomAppData.write(request, call) }
             waitUntil("\(name) asks the server") { server.requestCount == 1 }
             server.refuse("CHAT_ADMIN_REQUIRED")
             waitUntil("\(name) is reported as not saved") { failure == reason }

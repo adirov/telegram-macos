@@ -374,14 +374,13 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(self.helpers(), [])
 
     def test_standalone_service_builds_keep_the_engine_but_choose_the_bridge(self):
-        for package in ("DocumentXPC", "TelegramXPC", "LoomApps"):
+        for package in ("CallsMediaIsolation", "DocumentXPC", "LoomApps", "TelegramXPC"):
             with self.subTest(package=package):
                 (self.root / "packages" / package).mkdir()
                 with patch.dict(os.environ, TELEGRAM_ENGINE="engine"), patch.object(build, "run", wraps=self.run_command) as runner:
                     build.build_helper(package, "Probe", self.ready / package, 2)
                     settings = [call.kwargs.get("TELEGRAM_RUST_STANDALONE") for call in runner.call_args_list]
-                    expected = "1" if package != "LoomApps" else None
-                    self.assertEqual(settings, [expected, expected])
+                    self.assertEqual(settings, ["1", "1"])
                     self.assertEqual(os.environ["TELEGRAM_ENGINE"], "engine")
 
     def test_bridge_fingerprint_uses_the_service_build_mode_not_the_inherited_value(self):
@@ -1058,6 +1057,10 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
 
 
+def write_strings(root, text):
+    (root / "Telegram-Mac/en.lproj/Localizable.strings").write_text(f'"a" = "{text}";', encoding="utf-16")
+
+
 class ResourceStagingTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="Telegram resources ")
@@ -1076,6 +1079,7 @@ class ResourceStagingTests(unittest.TestCase):
             file = root / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text)
+        write_strings(root, text)
         (root / "packages/TelegramHost").mkdir(parents=True)
         return root
 
@@ -1095,7 +1099,7 @@ class ResourceStagingTests(unittest.TestCase):
         self.assertEqual(link.resolve(), root / "Resources/data/PhoneCountries.txt")
         self.assertEqual(link.read_text(), text)
         self.assertFalse(texts.is_symlink())
-        self.assertEqual(plistlib.loads((texts / "Localizable.strings").read_bytes()), text)
+        self.assertEqual(plistlib.loads((texts / "Localizable.strings").read_bytes()), {"a": text})
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
     def test_reused_scratch_links_the_resources_of_the_current_checkout(self):
@@ -1105,7 +1109,7 @@ class ResourceStagingTests(unittest.TestCase):
         current = self.checkout("second checkout", "updated")
         self.start(current)
         self.check_resources(current, "updated")
-        self.assertEqual((old / "Telegram-Mac/en.lproj/Localizable.strings").read_text(), "original")
+        self.assertEqual((old / "Telegram-Mac/en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "original";')
         self.assertEqual((old / "Resources/data/PhoneCountries.txt").read_text(), "original")
 
     @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
@@ -1116,7 +1120,7 @@ class ResourceStagingTests(unittest.TestCase):
         link, texts = self.output / "PhoneCountries.txt", self.output / "en.lproj"
         self.assertTrue(link.is_symlink())
         self.assertFalse(link.exists())
-        (current / "Telegram-Mac/en.lproj/Localizable.strings").write_text("updated")
+        write_strings(current, "updated")
         (current / "Resources/data/PhoneCountries.txt").write_text("updated")
         shutil.rmtree(texts)
         texts.symlink_to(old / "Telegram-Mac/en.lproj", target_is_directory=True)
@@ -1177,7 +1181,7 @@ class ResourceStagingTests(unittest.TestCase):
             build.place(current / "Resources/data/PhoneCountries.txt", self.output)
             build.place(current / "Telegram-Mac/en.lproj", self.output)
             self.assertEqual((self.output / "PhoneCountries.txt").read_text(), "source")
-            self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(), "source")
+            self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "source";')
             self.assertEqual(extra.read_text(), "keep")
 
     def test_windows_official_skins_discard_only_missing_sidecars_of_copied_archives(self):
@@ -1382,9 +1386,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.output.mkdir(parents=True)
         (self.root / "grammars.dat").write_text("words")
         self.jobs, self.began, self.films, self.commands = 4, [], [], []
-        self.machine, self.present = "AMD64", {"git", "swift", "cargo", "plutil"}
+        self.machine, self.present = "AMD64", {"git", "swift", "cargo"}
         self.engine = self.root / "engine"
-        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml"):
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml", "submodules/libprisma/libprisma/grammars.dat"):
             self.write(path)
         changed = {"ROOT": self.root, "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
