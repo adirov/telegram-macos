@@ -349,6 +349,15 @@ class LicenceTests(unittest.TestCase):
             with self.subTest(identifier=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
 
+    def test_telegram_supplies_the_libcom_err_notice(self):
+        description = json.loads((HOST / "package.json").read_text("utf-8"))
+        name = "LICENSE-libcom_err.txt"
+        notice = package.licence_text(HOST, description["licenses"][name])
+        self.assertIn(b"MIT Student Information Processing Board", notice)
+        self.assertIn(b"Redistributions in binary form must reproduce", notice)
+        (self.output / name).write_bytes(notice)
+        package.library_licences(self.output, {"libcom_err.so.2": "/usr/lib/libcom_err.so.2"}, description["libraries"])
+
     def test_every_packed_library_gets_its_licence(self):
         swift = self.root / "toolchain/usr/lib/swift/linux/libswiftCore.so"
         self.add({"libthing.so.1": "/usr/lib/libthing.so.1", "libswiftCore.so": str(swift), "libwindow.so": "/build/libwindow.so"}, {"libwindow.so": ["LICENSE-window.txt"]})
@@ -1380,6 +1389,20 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertEqual(self.script("uninstall").returncode, 0)
         self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
                          f"[Added Associations]\n{tg}={other};\n{removed}")
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_removes_a_final_handler_from_a_crlf_list(self):
+        self.installed()
+        tg = "x-scheme-handler/tg"
+        default = f"[Default Applications]\r\n{tg}="
+        added = f"[Added Associations]\r\n{tg}="
+        kept = f"[Removed Associations]\r\n{tg}=telegram.desktop\r\n"
+        links = self.put("config/mimeapps.list", "")
+        links.write_bytes(f"{default}other.desktop;telegram.desktop\r\n"
+                          f"{added}telegram.desktop\r\n{kept}".encode())
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertEqual(links.read_bytes(), f"{default}other.desktop;\r\n"
+                         f"[Added Associations]\r\n{kept}".encode())
 
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
