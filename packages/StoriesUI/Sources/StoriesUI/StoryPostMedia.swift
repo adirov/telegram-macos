@@ -304,10 +304,10 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
     }
 
     private func prepare(_ submission: StoryCreationSubmission, _ caption: ChatTextInputState) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> {
-        let account = context.account
+        let resources = context.engine.resources
         return submission.render() |> mapToSignal { media -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError> in
             guard let media, media.count == submission.captions.count, !media.isEmpty else { return .single(nil) }
-            return combineLatest(media.map { $0.prepareUpload(account: account) }) |> deliverOnMainQueue |> map { inputs in
+            return combineLatest(media.map { $0.prepareUpload(resources: resources) }) |> deliverOnMainQueue |> map { inputs in
                 let prepared = inputs.compactMap { $0 }
                 guard prepared.count == media.count else { return nil }
                 return prepared.enumerated().map { index, input in

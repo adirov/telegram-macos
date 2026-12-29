@@ -43,8 +43,6 @@
  "packages/PeerInfoUI:tests": 1,
  "packages/PollResultsUI": 1,
  "packages/SettingsUI": 4,
- "packages/StoriesUI": 3,
- "packages/StoriesUI:tests": 2,
  "packages/TelegramContext": 12,
  "packages/TelegramContext:tests": 2,
  "packages/TelegramCoreBackend": 10,

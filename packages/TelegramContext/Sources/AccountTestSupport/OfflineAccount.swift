@@ -29,6 +29,7 @@ open class OfflineServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSess
 
 public struct OfflineAccount {
     public typealias Manager = AccountManager<TelegramAccountManagerTypes>
+    public typealias Fill = (Transaction) -> Void
     public struct NotOpened: Error {}
 
     public static let ownId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
@@ -66,7 +67,7 @@ public struct OfflineAccount {
     }
 
     public static func open(at root: String, server: NetworkEngineFactory = OfflineServer(), manager shared: Manager? = nil, ownId: PeerId = ownId, state: AuthorizedAccountState.State? = nil,
-                            methods: AccountAuxiliaryMethods = methods, _ fill: @escaping (Transaction) -> Void = { _ in }) throws -> OfflineAccount {
+                            methods: AccountAuxiliaryMethods = methods, _ fill: @escaping Fill = { _ in }) throws -> OfflineAccount {
         let manager = shared ?? manager(at: root)
         let id = manager.transaction { $0.createRecord([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { id in
             stored(at: root + "/" + accountRecordIdPathName(id) + "/postbox", isTemporary: false) |> mapToSignal { postbox in

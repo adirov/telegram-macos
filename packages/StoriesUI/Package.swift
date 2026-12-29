@@ -23,14 +23,14 @@ let creation: [Target] = [
         "StoryRules", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + creationPackages.map { .product(name: $0, package: $0) }),
     .testTarget(name: "StoryCreationTests", dependencies: [
-        "StoryCreation", .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+        "StoryCreation", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + (["InputView", "SharedCore", "TelegramUtils"] + (portableOnly ? [] : ["LoomAppKit"])).map { .product(name: $0, package: $0) }, exclude: portableOnly ? macOnlyTests : []),
 ]
 let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let whole = !portableOnly || !engine.isEmpty
-let engineModules: [Target.Dependency] = ["Postbox", "RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let engineModules: [Target.Dependency] = ["RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 let engineTests: [Target.Dependency] = [.product(name: "NetworkPrimitives", package: "TelegramEngine")]
 let content: [Target.Dependency] = portableOnly ? [.product(name: "Strings", package: "Strings"), .product(name: "FoundationUtils", package: "FoundationUtils")] + engineModules : [.product(name: "SharedCore", package: "SharedCore")]
 let screenPackages = [

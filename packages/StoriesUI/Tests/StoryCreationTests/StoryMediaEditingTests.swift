@@ -1,5 +1,8 @@
+import AccountTestSupport
 import Foundation
 import PlatformServices
+import SwiftSignalKit
+import TelegramCore
 import XCTest
 @testable import StoryCreation
 
@@ -19,6 +22,29 @@ final class StoryMediaEditingTests: XCTestCase {
 
         let disjoint = PlatformMediaRange(start: 20, duration: 4)
         XCTAssertEqual(a.intersection(disjoint).duration, 0, accuracy: 1e-9)
+    }
+
+    func testAFilmToPostIsCopiedAndTheDraftKeepsItsFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), draft = StoryDraftFile.temporary("mp4"), film = Data([1, 2, 3])
+        defer { OfflineAccount.removeAccountDirectory(root) }
+        EngineTempBox.initializeShared(basePath: root.path, processType: "tests", launchSpecificId: 1)
+        try film.write(to: draft.url)
+        let resources = TelegramEngine(account: try OfflineAccount.open(at: root.path).account).resources, size = CGSize(width: 90, height: 160)
+        let cover = try storyTestGradient(top: .white, bottom: .black, size: size)
+        let media = try XCTUnwrap(StoryCreationRendering.exportedVideo(draft, cover: cover, coverTime: nil, size: size, duration: 3, areas: []))
+        func prepared() -> EngineStoryInputMedia? {
+            let answer = expectation(description: "prepared")
+            var input: EngineStoryInputMedia?
+            let disposable = (media.prepareUpload(resources: resources) |> deliverOnMainQueue).start(next: { input = $0; answer.fulfill() })
+            defer { disposable.dispose() }
+            wait(for: [answer], timeout: 10)
+            return input
+        }
+        guard case let .video(_, 3, resource, _, _, nil)? = prepared() else { return XCTFail("no film") }
+        let copy = try XCTUnwrap(resources.completedResourcePath(id: EngineMediaResource.Id(resource.id)))
+        XCTAssertEqual([try Data(contentsOf: URL(fileURLWithPath: copy)), try Data(contentsOf: draft.url)], [film, film])
+        try FileManager.default.removeItem(at: draft.url)
+        XCTAssertNil(prepared())
     }
 
     func testPhotoAndBlurredPreviewRenderingWithPlatformImage() throws {

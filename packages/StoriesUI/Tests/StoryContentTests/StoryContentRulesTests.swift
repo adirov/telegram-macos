@@ -72,7 +72,7 @@ final class StoryContentRulesTests: StoryTestCase {
                   isForwardingDisabled: true, isEdited: true, isMy: false, myReaction: .builtin("👍"),
                   forwardInfo: forward, music: nil, authorId: owner.id, folderIds: [3, 2])
         }
-        let peers = [owner.id: owner._asPeer(), channel.id: channel._asPeer()]
+        let peers = [owner.id: owner, channel.id: channel]
         let item = fixture(media)
         let multi = try XCTUnwrap(projectStoredStory(from: item, peers: peers, includeChannelReference: true))
         let single = try XCTUnwrap(projectStoredStory(from: item, peers: peers, includeChannelReference: false))
@@ -91,15 +91,10 @@ final class StoryContentRulesTests: StoryTestCase {
 
         let forwarded = fixture(media, forward: .known(peerId: missing.id, storyId: 61, isModified: false))
         let missingId = EngineStoryId(peerId: missing.id, id: 61)
-        let account = try open { $0.updatePeersInternal(Array(peers.values)) { $1 } }
-        let dependencies = try read(account) { transaction in
-            var dependencies = StoryDependencies()
-            dependencies.add(forwarded, transaction: transaction)
-            return dependencies
-        }
-        XCTAssertEqual(Set(dependencies.peers.keys), Set(peers.keys))
-        XCTAssertTrue(dependencies.cachedStories.keys.contains(missingId))
-        XCTAssertNil(dependencies.cachedStories[missingId] ?? nil)
+        let account = try open { $0.updatePeersInternal(peers.values.map { $0._asPeer() }) { $1 } }
+        let dependencies = try first(StoryDependencies.load([forwarded], from: TelegramEngine(account: account).data))
+        XCTAssertEqual(dependencies.peers, peers)
+        XCTAssertEqual(dependencies.cachedStories, [missingId: nil])
     }
 
     func testSearchFocusFollowsTheAuthorAcrossStepsAndReordering() {

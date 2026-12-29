@@ -1,5 +1,5 @@
+import AccountTestSupport
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -24,30 +24,32 @@ final class StoryContentContextTests: StoryTestCase {
     private func item(_ id: Int32, at timestamp: Int32 = 0) -> Stories.StoredItem { .item(story(id: id, timestamp: timestamp).storyItem.asStoryItem()) }
     private func placeholder(_ id: Int32) -> Stories.StoredItem { .placeholder(.init(id: id, timestamp: 0, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveItem: false)) }
 
-    private func put(_ stories: [Stories.StoredItem], of peer: EnginePeer, readTo maxReadId: Int32 = 0, in transaction: Transaction) {
-        transaction.updatePeersInternal([peer._asPeer()]) { $1 }
-        transaction.setStoryItems(peerId: peer.id, items: stories.map { StoryItemsTableEntry(value: CodableEntry($0)!, id: $0.id, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveStream: false) })
-        transaction.setPeerStoryState(peerId: peer.id, state: StoredStoryPeerState(entry: CodableEntry(Stories.PeerState(maxReadId: maxReadId))!, maxSeenId: maxReadId))
+    private func put(_ stories: [Stories.StoredItem], of peer: EnginePeer, readTo maxReadId: Int32 = 0) -> OfflineAccount.Fill {
+        { transaction in
+            transaction.updatePeersInternal([peer._asPeer()]) { $1 }
+            transaction.setStoryItems(peerId: peer.id, items: stories.map { EngineStoredStoryEntry(value: EngineCodableEntry($0)!, id: $0.id, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveStream: false) })
+            transaction.setPeerStoryState(peerId: peer.id, state: .init(entry: EngineCodableEntry(Stories.PeerState(maxReadId: maxReadId))!, maxSeenId: maxReadId))
+        }
     }
 
     private func openPeople() throws -> Account {
         try open { [self] transaction in
             transaction.updatePeersInternal([own._asPeer()]) { $1 }
-            put([item(1), item(2), item(3, at: 30)], of: anna, readTo: 1, in: transaction)
-            put([item(4), item(5, at: 20)], of: boris, in: transaction)
-            put([item(6, at: 10)], of: clara, in: transaction)
-            transaction.replaceAllStorySubscriptions(key: .filtered, state: CodableEntry(Stories.SubscriptionsState(opaqueState: "", refreshId: 0, hasMore: false)), peerIds: [clara.id, anna.id, boris.id])
+            put([item(1), item(2), item(3, at: 30)], of: anna, readTo: 1)(transaction)
+            put([item(4), item(5, at: 20)], of: boris)(transaction)
+            put([item(6, at: 10)], of: clara)(transaction)
+            transaction.replaceAllStorySubscriptions(key: .filtered, state: EngineCodableEntry(Stories.SubscriptionsState(opaqueState: "", refreshId: 0, hasMore: false)), peerIds: [clara.id, anna.id, boris.id])
         }
     }
 
-    private func source(_ account: Account, load: @escaping (Transaction, [Int32]) -> Void = { _, _ in }) -> StoryContentSource {
+    private func source(_ account: Account, load: @escaping ([Int32]) -> OfflineAccount.Fill = { _ in { _ in } }) -> StoryContentSource {
         let engine = TelegramEngine(account: account)
         return StoryContentSource(
             account: account, engine: engine, prefersHighQuality: .single(false),
             subscriptions: { engine.messages.storySubscriptions(isHidden: $0, tempKeepNewlyArchived: true) },
             refresh: { [unowned self] peerId, ids in
                 loaded += ids.sorted().map { StoryKey(peerId: peerId, id: $0) }
-                return account.postbox.transaction { load($0, ids) } |> ignoreValues
+                return account.postbox.transaction(load(ids)) |> ignoreValues
             },
             preload: { [unowned self] info in
                 preloaded.append(StoryKey(peerId: info.peer.id, id: info.storyId))
@@ -75,7 +77,7 @@ final class StoryContentContextTests: StoryTestCase {
     private func key(_ peer: EnginePeer, _ id: Int32) -> StoryKey { StoryKey(peerId: peer.id, id: id) }
 
     private func readMark(_ account: Account, _ peer: EnginePeer) throws -> Int32? {
-        try read(account) { $0.getPeerStoryState(peerId: peer.id)?.entry.get(Stories.PeerState.self)?.maxReadId }
+        try first(TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.StoryState(id: peer.id)))?.maxReadId
     }
 
     func testStoriesOfAPersonStartAtTheFirstUnseenAndStopAtBothEnds() throws {
@@ -124,11 +126,11 @@ final class StoryContentContextTests: StoryTestCase {
     }
 
     func testMissingStoriesAroundTheFocusedOneAreLoaded() throws {
-        let account = try open { [self] in put([placeholder(1), item(2), placeholder(3), placeholder(4), placeholder(5)], of: anna, readTo: 1, in: $0) }
+        let account = try open(put([placeholder(1), item(2), placeholder(3), placeholder(4), placeholder(5)], of: anna, readTo: 1))
         var stored = Set<Int32>([2])
-        let source = source(account) { [self] transaction, ids in
+        let source = source(account) { [self] ids in
             stored.formUnion(ids)
-            put((1 ... 5).map { stored.contains($0) ? item($0) : placeholder($0) }, of: anna, readTo: 1, in: transaction)
+            return put((1 ... 5).map { stored.contains($0) ? item($0) : placeholder($0) }, of: anna, readTo: 1)
         }
         let context = try viewer(source, focus: anna, single: true)
         expect(context, key(anna, 2), stories: (1, 3))
@@ -142,7 +144,7 @@ final class StoryContentContextTests: StoryTestCase {
     }
 
     func testAMissingStoryThatDoesNotArriveIsNotRequestedAgain() throws {
-        let account = try open { [self] in put([placeholder(1), item(2), item(3), placeholder(4)], of: anna, readTo: 1, in: $0) }
+        let account = try open(put([placeholder(1), item(2), item(3), placeholder(4)], of: anna, readTo: 1))
         let context = try viewer(source(account), focus: anna, single: true)
         expect(context, key(anna, 2), stories: (nil, 3))
         context.navigate(navigation: .item(.next))
@@ -151,14 +153,14 @@ final class StoryContentContextTests: StoryTestCase {
     }
 
     private func firstStory(of stories: [Stories.StoredItem], arriving: Stories.StoredItem? = nil) throws -> [Int32?] {
-        let account = try open { [self] in put(stories, of: anna, in: $0) }
+        let account = try open(put(stories, of: anna))
         let context = try viewer(source(account), focus: anna, single: true)
         var answers: [Int32?] = []
         _ = context.firstSlice(within: 1).start(next: { answers.append($0?.item.storyItem.id) })
         if let arriving {
             wait("the first empty state") { context.stateValue != nil }
             XCTAssertEqual(answers, [])
-            _ = account.postbox.transaction { [self] in put([arriving], of: anna, in: $0) }.start()
+            _ = account.postbox.transaction(put([arriving], of: anna)).start()
         }
         wait("an answer") { !answers.isEmpty }
         return answers
@@ -175,12 +177,48 @@ final class StoryContentContextTests: StoryTestCase {
 
     func testASingleMissingStoryIsLoadedOnce() throws {
         let account = try open { [self] in $0.updatePeersInternal([anna._asPeer()]) { $1 } }
-        let source = source(account) { [self] transaction, ids in
-            for id in ids { transaction.setStory(id: EngineStoryId(peerId: anna.id, id: id), value: CodableEntry(item(id))!) }
+        let source = source(account) { [self] ids in
+            { [self] transaction in ids.forEach { transaction.setStory(id: EngineStoryId(peerId: anna.id, id: $0), value: EngineCodableEntry(item($0))!) } }
         }
         let context = SingleStoryContentContextImpl(source: source, storyId: EngineStoryId(peerId: anna.id, id: 7), readGlobally: true)
         expect(context, key(anna, 7))
         XCTAssertEqual(loaded, [key(anna, 7)])
+    }
+
+    func testARepostKnowsItsOriginalAndThePeopleOfBoth() throws {
+        let david = author(4), originalId = EngineStoryId(peerId: boris.id, id: 20), source: EngineStoryItem.ForwardInfo = .known(peer: boris, storyId: 20, isModified: true)
+        func repost(_ id: Int32, of forward: Stories.Item.ForwardInfo, seenBy viewer: EnginePeer, author: EnginePeer) -> EngineCodableEntry {
+            EngineCodableEntry(Stories.StoredItem.item(.init(
+                id: id, timestamp: 0, expirationTimestamp: Int32.max, media: story(id: id).storyItem.media._asMedia(), alternativeMediaList: [], mediaAreas: [], text: "", entities: [],
+                views: .init(seenCount: 1, reactedCount: 0, forwardCount: 0, seenPeerIds: [viewer.id], reactions: [], hasList: false), privacy: nil, isPinned: false, isExpired: false, isPublic: true,
+                isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: forward, music: nil, authorId: author.id, folderIds: nil)))!
+        }
+        let account = try open { [self] transaction in
+            transaction.updatePeersInternal([own, boris, clara, david].map { $0._asPeer() }) { $1 }
+            put([item(1)], of: own)(transaction)
+            put([item(1)], of: anna)(transaction)
+            let shared = repost(1, of: .known(peerId: boris.id, storyId: 20, isModified: true), seenBy: own, author: anna)
+            transaction.setStoryItems(peerId: anna.id, items: [EngineStoredStoryEntry(value: shared, id: 1, expirationTimestamp: Int32.max, isCloseFriends: false, isLiveStream: false)])
+            transaction.setStory(id: EngineStoryId(peerId: anna.id, id: 1), value: shared)
+            transaction.setStory(id: originalId, value: repost(20, of: .known(peerId: david.id, storyId: 30, isModified: false), seenBy: david, author: clara))
+            transaction.setLocalStoryState(state: EngineCodableEntry(Stories.LocalState(items: [Stories.PendingItem(
+                target: .myStories, stableId: 40, timestamp: 0, media: story(id: 40).storyItem.media._asMedia(), mediaAreas: [], text: "", entities: [], embeddedStickers: [], pin: false,
+                privacy: EngineStoryPrivacy(base: .everyone, additionallyIncludePeers: []), isForwardingDisabled: false, period: 86400, randomId: 40,
+                forwardInfo: .init(peerId: boris.id, storyId: 20, isModified: true), folders: [], music: nil, uploadInfo: nil)])))
+        }
+        let single = SingleStoryContentContextImpl(source: self.source(account), storyId: EngineStoryId(peerId: anna.id, id: 1), readGlobally: false)
+        for context in [try viewer(self.source(account), focus: anna, single: true), single] as [StoryContentContext] {
+            expect(context, key(anna, 1))
+            let slice = try XCTUnwrap(context.stateValue?.slice), shown = slice.item.storyItem
+            XCTAssertEqual(shown.forwardInfo, source)
+            XCTAssertEqual([shown.author, shown.views?.seenPeers.first], [anna, own])
+            let original = try XCTUnwrap(first(XCTUnwrap(slice.forwardInfoStories[originalId]).get()))
+            XCTAssertEqual(original.forwardInfo, .known(peer: david, storyId: 30, isModified: false))
+            XCTAssertEqual([original.author, original.views?.seenPeers.first], [clara, david])
+        }
+        let pending = try viewer(self.source(account), focus: own, single: true)
+        expect(pending, key(own, 40), stories: (1, nil))
+        XCTAssertEqual(pending.stateValue?.slice?.item.storyItem.forwardInfo, source)
     }
 
     func testTheSeenMarkMovesForwardOnly() throws {
@@ -220,8 +258,8 @@ final class StoryContentContextTests: StoryTestCase {
         for (required, applied, isLifted) in [(nil, nil, false), (0, nil, false), (2, 1, false), (2, 2, true)] as [(Int32?, Int32?, Bool)] {
             let account = try open { [self] transaction in
                 transaction.updatePeersInternal([own._asPeer()]) { $1 }
-                put([item(1)], of: group, in: transaction)
-                transaction.setStory(id: EngineStoryId(peerId: id, id: 1), value: CodableEntry(item(1))!)
+                put([item(1)], of: group)(transaction)
+                transaction.setStory(id: EngineStoryId(peerId: id, id: 1), value: EngineCodableEntry(item(1))!)
                 transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied) }
             }
             let row = StoryListContextState.Item(id: EngineStoryId(peerId: id, id: 1), storyItem: story(id: 1).storyItem, peer: nil)
@@ -238,7 +276,7 @@ final class StoryContentContextTests: StoryTestCase {
     }
 
     func testViewsOfOwnStoriesAreRefreshed() throws {
-        let account = try open { [self] in put([item(1), item(2)], of: own, in: $0) }
+        let account = try open(put([item(1), item(2)], of: own))
         let context = try viewer(source(account), focus: own, single: true)
         expect(context, key(own, 1), stories: (nil, 2))
         wait("views") { server.requests.contains(StoryServer.getStoriesViews(userId: 100, ids: [1, 2])) }
