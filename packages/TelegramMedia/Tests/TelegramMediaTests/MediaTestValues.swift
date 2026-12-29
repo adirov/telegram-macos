@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 @testable import LockdownMode
 import SwiftSignalKit
@@ -22,6 +23,12 @@ func read<T>(_ signal: Signal<T, NoError>) throws -> T {
     defer { request.dispose() }
     XCTAssertTrue(waitUntil { value != nil })
     return try XCTUnwrap(value)
+}
+
+func withOfflineEngine(_ body: (TelegramEngine) throws -> Void) throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { OfflineAccount.removeAccountDirectory(root) }
+    try body(TelegramEngine(account: OfflineAccount.open(at: root.path).account))
 }
 
 func makeTestFile(id: Int64 = 1, namespace: Int32 = 0, mimeType: String = "application/octet-stream", size: Int64? = 1024, preview: [TelegramMediaImageRepresentation] = [], attributes: [TelegramMediaFileAttribute] = [], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {

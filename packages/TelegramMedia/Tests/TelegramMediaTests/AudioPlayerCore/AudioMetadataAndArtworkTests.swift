@@ -1,3 +1,4 @@
+import Foundation
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -44,5 +45,24 @@ final class AudioMetadataAndArtworkTests: XCTestCase {
         guard case let .message(_, cover) = peerMediaMusicArtworkReference(mp3, message: EngineMessage(message), resource: external) else { return XCTFail() }
         let rep = try XCTUnwrap(cover.previewRepresentations.first)
         XCTAssertEqual(rep.resource.id, external.id); XCTAssertEqual(rep.dimensions, PixelDimensions(width: 40, height: 40)); XCTAssertEqual(cover.resource.id, mp3.resource.id)
+    }
+
+    func testACoverIsStoredWhateverTheSongIsCalled() throws {
+        try withOfflineEngine { engine in
+            let songs = [
+                ("Believer", "Imagine Dragons"), ("Who Are You?", "The Who"), ("\"Heroes\"", "David Bowie"),
+                ("Intro: Part 1", "AC/DC"), ("<3", "***"), ("One|Two\\Three", "Harry Connick Jr."),
+            ]
+            for (index, song) in songs.enumerated() {
+                let id = EngineMediaResource.Id(ExternalMusicAlbumArtResource(title: song.0, performer: song.1, isThumbnail: false).id)
+                let cover = Data([UInt8(index)])
+                engine.resources.storeResourceData(id: id, data: cover, synchronous: true)
+                guard let path = engine.resources.completedResourceStoragePath(id: id) else {
+                    XCTFail("No cover for \(song.0)")
+                    continue
+                }
+                XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), cover, song.0)
+            }
+        }
     }
 }

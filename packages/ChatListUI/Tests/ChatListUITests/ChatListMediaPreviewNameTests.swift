@@ -4,7 +4,7 @@ import ChatModeTypes; import LoomUI; import TelegramContext; import TelegramUtil
 
 private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
     let chats = try! PrivateChats()
-    private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
+    private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(engine: engine, storeManager: nil)
     init() { super.init(window: PortableWindow(size: CGSize(width: 520, height: 640))) }
     deinit { chats.close() }
     override var account: Account { chats.engine.account }

@@ -55,8 +55,6 @@
  "packages/TelegramMedia": 17,
  "packages/TelegramMedia:tests": 5,
  "packages/TelegramMediaImages": 5,
- "packages/TelegramMediaResources": 2,
- "packages/TelegramMediaResources:tests": 2,
  "packages/TelegramUtils": 10,
  "packages/TelegramUtils:tests": 3,
  "packages/WalletUI": 1,

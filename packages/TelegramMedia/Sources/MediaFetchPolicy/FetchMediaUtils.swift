@@ -39,7 +39,7 @@ public func messageMediaFileInteractiveFetched(context: any AccountContextProtoc
 }
 
 public func messageMediaFileCancelInteractiveFetch(context: any AccountContextProtocol, messageId: EngineMessage.Id, file: TelegramMediaFile) {
-    accountFetchManager(for: context)?.cancelInteractiveFetches(category: fetchCategoryForFile(file), location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: file.resource)
+    accountFetchManager(for: context)?.cancelInteractiveFetches(category: fetchCategoryForFile(file), location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: EngineMediaResource(file.resource))
 }
 
 public func toggleInteractiveFetchPaused(context: any AccountContextProtocol, file: TelegramMediaFile, isPaused: Bool) {
@@ -55,5 +55,5 @@ public func messageMediaFileStatus(context: any AccountContextProtocol, messageI
 }
 
 func fetchStatus(context: any AccountContextProtocol, category: FetchManagerCategory, messageId: EngineMessage.Id, resource: TelegramMediaResource) -> Signal<EngineMediaResourceStatus, NoError> {
-    accountFetchManager(for: context)?.fetchStatus(category: category, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: resource) ?? .single(.Local)
+    accountFetchManager(for: context)?.fetchStatus(category: category, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: EngineMediaResource(resource)) ?? .single(.Local)
 }
