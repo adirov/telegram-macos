@@ -261,6 +261,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private var currentpos = ScrollPosition()
     private var previousScrollRect: NSRect?
+    var pace = (at: 0.0, y: CGFloat(0), speed: CGFloat(0))
     private var scrollHandler: (ScrollPosition) -> Void = { _ in }
     private var scrollListeners: [TableScrollListener] = []
     private var listenerRanges: [ObjectIdentifier: NSRange] = [:]
@@ -702,19 +703,13 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         scrollHandler = handler
     }
 
-    public func scrollPosition(_ visibleRange: NSRange = NSMakeRange(NSNotFound, 0)) -> (current: ScrollPosition, previous: ScrollPosition) {
+    public func scrollPosition(_ visibleRange: NSRange = NSMakeRange(NSNotFound, 0)) -> ScrollPosition {
         let bounds = clipBounds
         let rect = NSMakeRect(bounds.minX, bounds.maxY, frame.width, documentHeight)
-        var direction = currentpos.direction
-        if currentpos.rect.minY > rect.minY {
-            direction = .top
-        } else if currentpos.rect.minY < rect.minY {
-            direction = .bottom
-        }
-        let next = ScrollPosition(rect, direction, visibleRange)
-        let previous = currentpos
-        currentpos = next
-        return (next, previous)
+        let old = currentpos.rect.minY
+        let direction = rect.minY < old ? .top : rect.minY > old ? .bottom : currentpos.direction
+        currentpos = ScrollPosition(rect, direction, visibleRange)
+        return currentpos
     }
 
     private func resetScroll(_ visibleRange: NSRange = NSMakeRange(NSNotFound, 0)) {
@@ -723,14 +718,13 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func notifyScrollHandlers() {
-        let scroll = scrollPosition(visibleRows()).current
+        let scroll = scrollPosition(visibleRows())
         for listener in scrollListeners {
             listener.handler(scroll)
         }
     }
 
     private func updateScroll() {
-        let reqCount = count / 6
         appliedScrollPending = false
         let visible = visibleRows()
         let crossing = surface?.surfaceLayoutGeneration.map {
@@ -742,26 +736,22 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
         let scroll = scrollPosition(visible)
         if mergingTransition == nil, !isAnimateScrolling {
-            let range = scroll.current.visibleRows
-            guard range.location != NSNotFound else { return }
-            if scroll.current.rect != previousScrollRect {
-                let newer = range.location, older = count - range.location - range.length
-                let nearsEnd = switch scroll.current.direction {
-                case .top: newer <= reqCount
-                case .bottom: older <= reqCount
-                case .none: true
-                }
-                if nearsEnd || newer == 0 || older <= 0 {
-                    scrollHandler(nearsEnd ? scroll.current : ScrollPosition(scroll.current.rect, .none, range))
-                    previousScrollRect = scroll.current.rect
+            let rect = scroll.rect, now = ProcessInfo.processInfo.systemUptime
+            if now - pace.at > 0.05 { pace = (now, rect.minY, abs(rect.minY - pace.y) / (now - pace.at)) }
+            if rect != previousScrollRect {
+                let left = scroll.direction == .top ? rect.minY - frame.height : rect.height - rect.minY
+                let nearsEnd = scroll.direction == .none || left <= frame.height / 2 + min(pace.speed / 2, frame.height * 2)
+                if nearsEnd || visible.location == 0 || visible.max >= count {
+                    scrollHandler(nearsEnd ? scroll : ScrollPosition(rect, .none, visible))
+                    previousScrollRect = rect
                 }
             }
         }
         for listener in scrollListeners {
             let id = ObjectIdentifier(listener)
-            if !listener.dispatchWhenVisibleRangeUpdated || listenerRanges[id] != scroll.current.visibleRows {
-                listener.handler(scroll.current)
-                listenerRanges[id] = scroll.current.visibleRows
+            if !listener.dispatchWhenVisibleRangeUpdated || listenerRanges[id] != visible {
+                listener.handler(scroll)
+                listenerRanges[id] = visible
             }
         }
     }

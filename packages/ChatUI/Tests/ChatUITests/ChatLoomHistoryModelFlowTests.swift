@@ -277,6 +277,16 @@ final class ChatLoomHistoryModelFlowTests: ChatUITestCase {
         XCTAssertNil(row)
     }
 
+    func testMoreHistoryIsAskedForByScreensAndSpeed() {
+        let (model, surface) = makeModel(rows: 100); drainMainQueue()
+        var asked: [ScrollDirection] = []; model.setScrollHandler { asked.append($0.direction) }
+        let steps: [(CGFloat, CGFloat, [ScrollDirection])] = [(4390, 0, []), (4410, 0, [.bottom]), (210, 0, []), (190, 0, [.top]), (3990, 800, []), (4010, 800, [.bottom]), (1010, 9000, []), (990, 9000, [.top]), (3590, 9000, []), (3610, 9000, [.bottom])]
+        for (distance, speed, expected) in steps {
+            asked = []; model.pace = (.infinity, 0, speed); surface.userScroll(toDistance: distance); drainMainQueue()
+            XCTAssertEqual(asked, expected, "at \(distance), speed \(speed)")
+        }
+    }
+
     func testScrollCoalescingListenersWidthRemeasureAccessibilityAndInstantGeometry() {
         let (model, surface) = makeModel(rows: 40), count = surface.surfaceChanges
         surface.userScroll(toDistance: 10); XCTAssertEqual(model.twidgetViewport.minY, 10)

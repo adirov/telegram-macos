@@ -42,7 +42,7 @@ extension ChatControllerView {
     }
 
     var scroll: ScrollPosition {
-        return self.history.scrollPosition().current
+        return self.history.scrollPosition()
     }
 
     func updateCopyProtection(_ enabled: Bool) {
