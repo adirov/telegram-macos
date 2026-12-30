@@ -51,11 +51,8 @@ final class ChatLoomHistoryTierBFlowTests: XCTestCase {
         XCTAssertEqual(Self.rows(heights: uniform, offset: 200).newestRange(intersecting: -1 ... 401), NSMakeRange(3, 6))
         XCTAssertEqual(Self.rows(heights: uniform, offset: 300).newestRange(intersecting: 0 ... 400), NSMakeRange(3, 4))
 
-        let os = ChatLoomHistoryModel.reportedY(distance: 0, minimum: -50, current: -55)
-        XCTAssertEqual(os, -55)
-        let scrolled = ChatLoomHistoryModel.reportedY(distance: 30, minimum: -50, current: os)
-        XCTAssertEqual(scrolled, -20)
-        XCTAssertEqual(ChatLoomHistoryModel.reportedY(distance: 0, minimum: -50, current: scrolled), -50)
-        XCTAssertEqual(ChatLoomHistoryModel.reportedY(distance: 250, minimum: -50, current: 200), 200)
+        for (distance, current, y) in [(0, -55, -55), (30, -55, -20), (0, -20, -50), (250, 200, 200)] as [(CGFloat, CGFloat, CGFloat)] {
+            XCTAssertEqual(ChatLoomHistoryModel.reportedY(distance: distance, minimum: -50, current: current), y)
+        }
     }
 }

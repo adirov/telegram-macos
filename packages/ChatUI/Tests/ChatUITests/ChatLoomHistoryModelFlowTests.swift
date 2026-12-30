@@ -278,13 +278,18 @@ final class ChatLoomHistoryModelFlowTests: ChatUITestCase {
     }
 
     func testMoreHistoryIsAskedForByScreensAndSpeed() {
-        let (model, surface) = makeModel(rows: 100); drainMainQueue()
-        var asked: [ScrollDirection] = []; model.setScrollHandler { asked.append($0.direction) }
+        let (short, _) = makeModel(rows: 12), (model, surface) = makeModel(rows: 100); drainMainQueue()
+        var asked: [ScrollDirection] = []; for each in [short, model] { each.setScrollHandler { asked.append($0.direction) } }
+        short.container.setFrameSize(NSMakeSize(400, 500)); short.contentInsets.bottom = 40; drainMainQueue()
+        XCTAssertTrue(asked.allSatisfy { $0 == .none }, "a layout before the first scroll")
         let steps: [(CGFloat, CGFloat, [ScrollDirection])] = [(4390, 0, []), (4410, 0, [.bottom]), (210, 0, []), (190, 0, [.top]), (3990, 800, []), (4010, 800, [.bottom]), (1010, 9000, []), (990, 9000, [.top]), (3590, 9000, []), (3610, 9000, [.bottom])]
         for (distance, speed, expected) in steps {
             asked = []; model.pace = (.infinity, 0, speed); surface.userScroll(toDistance: distance); drainMainQueue()
             XCTAssertEqual(asked, expected, "at \(distance), speed \(speed)")
         }
+        model.pace = (ProcessInfo.processInfo.systemUptime - 1, 0, 0); model.setClipOrigin(NSMakePoint(0, 1000), cancel: false)
+        merge(model, inserted: (0 ..< 20).map { ($0, FlowRow(200 + $0)) }, state: .saveVisible(.upper, false)); model.pace.at -= 1
+        surface.userScroll(toDistance: surface.distance + 10); XCTAssertLessThan(model.pace.speed, 20, "a jump or new rows are no scroll")
     }
 
     func testScrollCoalescingListenersWidthRemeasureAccessibilityAndInstantGeometry() {

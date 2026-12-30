@@ -261,7 +261,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private var currentpos = ScrollPosition()
     private var previousScrollRect: NSRect?
-    var pace = (at: 0.0, y: CGFloat(0), speed: CGFloat(0))
+    var pace = (at: 0.0, moved: CGFloat(0), speed: CGFloat(0))
     private var scrollHandler: (ScrollPosition) -> Void = { _ in }
     private var scrollListeners: [TableScrollListener] = []
     private var listenerRanges: [ObjectIdentifier: NSRange] = [:]
@@ -439,11 +439,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public var followsLiveEdge: Bool {
-        if positionBridge.isPinned {
-            return true
-        }
         let distance = surface?.surfaceDistance ?? max(0, (destinationY ?? clipY) - minimumY)
-        return distance <= ChatHistoryChangeEvents.followTolerance
+        return positionBridge.isPinned || distance <= ChatHistoryChangeEvents.followTolerance
     }
 
     private func firstRow(endingAfter y: CGFloat) -> Int {
@@ -473,9 +470,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public func visibleRows(_ insetHeight: CGFloat = 0) -> NSRange {
         var rect = NSMakeRect(0, documentOffset.y, frame.width, frame.height).insetBy(dx: 0, dy: -insetHeight)
-        if insetHeight == 0, contentInsets.top > 0 {
-            rect.size.height -= contentInsets.top
-        }
+        if insetHeight == 0 { rect.size.height -= max(contentInsets.top, 0) }
         return rows(in: rect)
     }
 
@@ -584,16 +579,19 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         guard applyingSurface == 0, let distance = surface?.surfaceDistance else { return }
         let reported = ChatLoomHistoryModel.reportedY(distance: distance, minimum: minimumY, current: clipY)
         guard reported != clipY else { return }
+        if destinationY == nil { didMove(abs(reported - clipY)) }
         clipY = reported
         positionBridge.didScroll(leavingGlide: destinationY.map { abs(reported - $0) > 1 } ?? false)
         clipDidChange(updateSurface: false)
     }
 
     public static func reportedY(distance: CGFloat, minimum: CGFloat, current: CGFloat) -> CGFloat {
-        if distance <= bottomPinTolerance, current < minimum - bottomPinTolerance {
-            return current
-        }
-        return minimum + distance
+        distance <= bottomPinTolerance && current < minimum - bottomPinTolerance ? current : minimum + distance
+    }
+
+    private func didMove(_ distance: CGFloat = 0) {
+        let now = ProcessInfo.processInfo.systemUptime, moved = pace.moved + distance
+        pace = now - pace.at > 0.05 ? (now, 0, moved / (now - pace.at)) : (pace.at, moved, pace.speed)
     }
 
     private func clipDidChange(updateSurface: Bool = true) {
@@ -640,12 +638,14 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             clipY = constrain(point.y)
         }
         applyingSurface -= 1
+        didMove()
         bridge.inputStep(.scroller, settleAfter: 0)
         clipDidChange()
     }
 
     private func clipScroll(to y: CGFloat) {
         guard y != destinationY else { return }
+        didMove()
         scrollAnimationId &+= 1
         guard y >= 0, let surface else {
             destinationY = nil
@@ -719,9 +719,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public func notifyScrollHandlers() {
         let scroll = scrollPosition(visibleRows())
-        for listener in scrollListeners {
-            listener.handler(scroll)
-        }
+        scrollListeners.forEach { $0.handler(scroll) }
     }
 
     private func updateScroll() {
@@ -736,13 +734,13 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
         let scroll = scrollPosition(visible)
         if mergingTransition == nil, !isAnimateScrolling {
-            let rect = scroll.rect, now = ProcessInfo.processInfo.systemUptime
-            if now - pace.at > 0.05 { pace = (now, rect.minY, abs(rect.minY - pace.y) / (now - pace.at)) }
+            let rect = scroll.rect, direction = pace.at == 0 ? .none : scroll.direction
+            let speed = ProcessInfo.processInfo.systemUptime - pace.at < 0.2 ? pace.speed : 0
             if rect != previousScrollRect {
-                let left = scroll.direction == .top ? rect.minY - frame.height : rect.height - rect.minY
-                let nearsEnd = scroll.direction == .none || left <= frame.height / 2 + min(pace.speed / 2, frame.height * 2)
+                let left = direction == .top ? rect.minY - frame.height : rect.height - rect.minY
+                let nearsEnd = direction == .none || left <= frame.height / 2 + min(speed / 2, frame.height * 2)
                 if nearsEnd || visible.location == 0 || visible.max >= count {
-                    scrollHandler(nearsEnd ? scroll : ScrollPosition(rect, .none, visible))
+                    scrollHandler(ScrollPosition(rect, nearsEnd ? direction : .none, visible))
                     previousScrollRect = rect
                 }
             }
